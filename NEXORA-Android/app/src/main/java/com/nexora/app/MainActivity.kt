@@ -1,6 +1,13 @@
 package com.nexora.app
 
 import android.os.Bundle
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -58,6 +65,16 @@ fun NexoraApp() {
     var newTitle by remember { mutableStateOf("") }
     var newContact by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notifications = granted
+    }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val accents = listOf(Purple, Cyan, Color(0xFF00C98D), Color(0xFFFF5680), Color(0xFFFFA52F))
     val accent = accents[accentIndex]
