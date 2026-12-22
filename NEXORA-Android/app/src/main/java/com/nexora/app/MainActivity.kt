@@ -96,6 +96,9 @@ fun NexoraApp() {
             Column(Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (page != "Сообщения") {
+                        IconButton(onClick = { page = "Сообщения" }) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+                    }
                     Column(Modifier.weight(1f)) {
                         Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
                         Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
@@ -238,9 +241,9 @@ fun NexoraApp() {
             title = { Text("Редактировать профиль") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(nameDraft, { nameDraft = it }, label = { Text("Имя") }, singleLine = true)
-                    OutlinedTextField(usernameDraft, { usernameDraft = it }, label = { Text("Имя пользователя") }, singleLine = true)
-                    OutlinedTextField(bioDraft, { bioDraft = it }, label = { Text("О себе") }, minLines = 2)
+                    OutlinedTextField(nameDraft, { nameDraft = it }, label = { Text("Имя") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, cursorColor = accent, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
+                    OutlinedTextField(usernameDraft, { usernameDraft = it }, label = { Text("Имя пользователя") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, cursorColor = accent, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
+                    OutlinedTextField(bioDraft, { bioDraft = it }, label = { Text("О себе") }, minLines = 2, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, cursorColor = accent, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
                 }
             },
             confirmButton = {
@@ -257,7 +260,7 @@ fun NexoraApp() {
             title = { Text("Добавить контакт") },
             text = {
                 Column {
-                    OutlinedTextField(newContact, { newContact = it }, label = { Text("Номер телефона") }, placeholder = { Text("+49...") }, singleLine = true)
+                    OutlinedTextField(newContact, { newContact = it }, label = { Text("Номер телефона") }, placeholder = { Text("+49...") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, cursorColor = accent, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
                     Spacer(Modifier.height(8.dp))
                     Text("Поиск станет доступен после подключения сервера NEXORA.", color = Muted, fontSize = 12.sp)
                 }
