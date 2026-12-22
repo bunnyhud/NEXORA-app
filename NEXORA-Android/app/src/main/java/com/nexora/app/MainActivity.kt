@@ -169,7 +169,7 @@ fun NexoraApp() {
                         vibration, { vibration = it }, privateProfile, { privateProfile = it }
                     )
                     else -> {
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                             Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Spacer(Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
