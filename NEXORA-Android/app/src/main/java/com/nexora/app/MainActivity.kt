@@ -172,6 +172,27 @@ fun NexoraApp() {
                 Spacer(Modifier.height(16.dp))
                 when (page) {
                     "Сообщения" -> {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(Brush.linearGradient(listOf(Color(0xFF21134D), Color(0xFF101A3A), Color(0xFF102B48))), RoundedCornerShape(24.dp))
+                                .border(1.dp, Purple.copy(alpha = .45f), RoundedCornerShape(24.dp))
+                                .padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.nexora_profile_avatar),
+                                contentDescription = "Фирменная фиолетовая эмблема NEXORA",
+                                modifier = Modifier.size(92.dp).background(Color(0xFF0A1025), RoundedCornerShape(19.dp))
+                            )
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("NEXORA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                                Text("MESSENGER", color = Color(0xFFD4B7FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.2.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text("Общайся без границ", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
                         Text("Сообщения", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
