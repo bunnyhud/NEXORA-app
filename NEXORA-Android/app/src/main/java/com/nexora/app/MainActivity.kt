@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import coil.compose.rememberAsyncImagePainter
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -100,6 +101,7 @@ fun NexoraApp() {
     var sounds by rememberSaveable { mutableStateOf(true) }
     var vibration by rememberSaveable { mutableStateOf(true) }
     var privateProfile by rememberSaveable { mutableStateOf(false) }
+    var avatarUri by rememberSaveable { mutableStateOf("") }
     var createDialog by remember { mutableStateOf(false) }
     var createKind by remember { mutableStateOf(ChatKind.GROUP) }
     var editDialog by remember { mutableStateOf(false) }
@@ -125,6 +127,12 @@ fun NexoraApp() {
     var authError by rememberSaveable { mutableStateOf("") }
 
     val localIp = remember { getLocalIpv4(context) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            avatarUri = uri.toString()
+        }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifications = granted
     }
@@ -138,6 +146,7 @@ fun NexoraApp() {
             sounds = prefs.getBoolean("sounds", sounds)
             vibration = prefs.getBoolean("vibration", vibration)
             privateProfile = prefs.getBoolean("private_profile", privateProfile)
+            avatarUri = prefs.getString("avatar_uri", avatarUri) ?: avatarUri
             val saved = JSONArray(prefs.getString("conversations", "[]"))
             conversations = (0 until saved.length()).mapNotNull { i -> saved.optJSONObject(i)?.let { obj ->
                 Conversation(obj.optString("title"), obj.optString("preview"), obj.optString("time"), ChatKind.values().firstOrNull { it.name == obj.optString("kind") } ?: ChatKind.GROUP, obj.optBoolean("favorite"))
@@ -151,14 +160,14 @@ fun NexoraApp() {
         }
     }
 
-    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, queuedMessages) {
+    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages) {
         val chats = JSONArray()
         conversations.forEach { chat -> chats.put(JSONObject().put("title", chat.title).put("preview", chat.preview).put("time", chat.time).put("kind", chat.kind.name).put("favorite", chat.favorite)) }
         val outbox = JSONArray(); queuedMessages.forEach { outbox.put(it) }
         prefs.edit().putString("conversations", chats.toString()).putString("outbox", outbox.toString())
             .putString("profile_name", displayName).putString("profile_username", username).putString("profile_bio", bio)
             .putInt("accent", accentIndex).putBoolean("notifications", notifications).putBoolean("sounds", sounds)
-            .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).apply()
+            .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).putString("avatar_uri", avatarUri).apply()
     }
 
     LaunchedEffect(phoneNumber, phoneVerified) {
@@ -371,9 +380,10 @@ fun NexoraApp() {
                             Spacer(Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
                                 Image(
-                                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.nexora_profile_avatar),
+                                    painter = if (avatarUri.isBlank()) painterResource(id = R.drawable.nexora_profile_avatar) else rememberAsyncImagePainter(avatarUri),
                                     contentDescription = "Аватар NEXORA",
-                                    modifier = Modifier.size(68.dp).background(Color(0xFF101A3A), RoundedCornerShape(18.dp))
+                                    modifier = Modifier.size(68.dp).background(Color(0xFF101A3A), RoundedCornerShape(18.dp)),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                 )
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
@@ -387,12 +397,13 @@ fun NexoraApp() {
                             Spacer(Modifier.height(12.dp))
                             Text(bio, color = Muted, fontSize = 13.sp)
                             Spacer(Modifier.height(18.dp))
+                            ProfileAction(Icons.Default.AccountCircle, "Изменить аватар", "Выбери фотографию из галереи") { avatarPicker.launch(arrayOf("image/*")) }
                             ProfileAction(Icons.Default.Edit, "Редактировать профиль", "Имя, ник и описание") { editDialog = true }
                             ProfileAction(Icons.Default.Settings, "Настройки", "Уведомления, приватность и внешний вид") { page = "Настройки" }
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.3.1") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.0") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -536,7 +547,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.3.1 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.4.0 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
