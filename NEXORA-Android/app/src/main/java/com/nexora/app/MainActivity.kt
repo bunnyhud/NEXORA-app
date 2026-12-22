@@ -5,77 +5,190 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
-private val Bg = Color(0xFF070A14)
-private val Panel = Color(0xFF121827)
-private val Purple = Color(0xFF713BFF)
-private val Cyan = Color(0xFF12B8F6)
+private val Bg = Color(0xFF080B16)
+private val Panel = Color(0xFF141A2A)
 private val Muted = Color(0xFF929BB0)
+private val Purple = Color(0xFF8155FF)
+private val Cyan = Color(0xFF22C5F5)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { NexoraApp() } }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { NexoraApp() }
+    }
 }
 
-data class Chat(val name: String, val message: String, val time: String, val color: Color, val unread: Int = 0)
+private enum class ChatKind(val title: String) {
+    PERSONAL("Личные"), GROUP("Группы"), CHANNEL("Каналы")
+}
+private data class Conversation(
+    val title: String,
+    val preview: String,
+    val time: String,
+    val kind: ChatKind,
+    val unread: Int = 0,
+    val favorite: Boolean = false
+)
 
-@Composable fun NexoraApp() {
-    var tab by remember { mutableStateOf("Чаты") }
-    var selected by remember { mutableStateOf<Chat?>(null) }
-    var draft by remember { mutableStateOf("") }
+@Composable
+fun NexoraApp() {
+    var page by remember { mutableStateOf("Сообщения") }
+    var filter by remember { mutableStateOf("Все") }
+    var search by remember { mutableStateOf("") }
     var accent by remember { mutableStateOf(Purple) }
-    var messages by remember { mutableStateOf(listOf("Привет! Как дела?", "Всё отлично, рад тебя видеть 👋")) }
-    val chats = remember { listOf(Chat("Алексей", "Скину тебе файлы чуть позже", "12:30", Color(0xFF16C79A), 2), Chat("Дизайн-команда", "Мария: новый макет готов", "11:48", Cyan, 5), Chat("Мария", "Спасибо! 💜", "Вчера", Color(0xFFFF9E57)), Chat("Локальная сеть", "Вы подключены поблизости", "Пн", Color(0xFF9B72FF))) }
+    var showProfile by remember { mutableStateOf(false) }
+    var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
+
+    val visible = conversations.filter {
+        (filter == "Все" || (filter == "Избранное" && it.favorite) || it.kind.title == filter) &&
+            (search.isBlank() || it.title.contains(search, true) || it.preview.contains(search, true))
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Bg, surface = Panel)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
-            if (selected != null) {
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-                        Avatar(selected!!.name, selected!!.color, 40)
-                        Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(selected!!.name, color = Color.White, fontWeight = FontWeight.SemiBold); Text("● Рядом · локальная сеть", color = Color(0xFF28D890), fontSize = 11.sp) }
-                        IconButton(onClick = {}) { Icon(Icons.Default.Call, null, tint = Color.White) }
-                        IconButton(onClick = {}) { Icon(Icons.Default.MoreVert, null, tint = Color.White) }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    messages.forEachIndexed { i, msg ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (i % 2 == 0) Arrangement.Start else Arrangement.End) {
-                            Surface(color = if (i % 2 == 0) Panel else Brush.horizontalGradient(listOf(accent, Cyan)).let { Color(0xFF4230A8) }, shape = RoundedCornerShape(18.dp)) { Text(msg, Modifier.widthIn(max = 280.dp).padding(14.dp), color = Color.White) }
-                        }; Spacer(Modifier.height(10.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Сообщение…", color = Muted) }, shape = RoundedCornerShape(24.dp), singleLine = true)
-                        Spacer(Modifier.width(8.dp)); IconButton(onClick = { if (draft.isNotBlank()) { messages = messages + draft; draft = "" } }, modifier = Modifier.background(accent, CircleShape)) { Icon(Icons.Default.Send, null, tint = Color.White) }
-                    }
-                }
-            } else Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(20.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White); Text("LOCAL MESSENGER", fontSize = 9.sp, letterSpacing = 3.sp, color = Muted) }; IconButton(onClick = { tab = "Настройки" }) { Icon(Icons.Default.Tune, null, tint = Color.White) } }
-                Spacer(Modifier.height(24.dp))
-                when (tab) {
-                    "Чаты" -> { Text("Твои диалоги", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White); Spacer(Modifier.height(14.dp)); SearchBar(); Spacer(Modifier.height(14.dp)); LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(chats) { chat -> ChatRow(chat) { selected = chat } } } }
-                    "Контакты" -> { Text("Контакты", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold); Spacer(Modifier.height(16.dp)); chats.forEach { ChatRow(it) { selected = it } } }
-                    "Группы" -> { Text("Твои пространства", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold); Spacer(Modifier.height(16.dp)); listOf("Дизайн-команда", "Друзья", "Локальная сеть").forEach { ChatRow(Chat(it, "Групповой чат · участники рядом", "", Cyan)) { selected = Chat(it,"","",Cyan) } } }
-                    else -> { Text("Персонализация", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold); Spacer(Modifier.height(10.dp)); Text("Акцентный цвет", color = Muted); Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(vertical = 18.dp)) { listOf(Purple, Cyan, Color(0xFF00D68F), Color(0xFFFF4F85), Color(0xFFFFA52F)).forEach { c -> Box(Modifier.size(42.dp).background(c, CircleShape).clickable { accent = c }, contentAlignment = Alignment.Center) { if (accent == c) Icon(Icons.Default.Check, null, tint = Color.White) } } }; Text("NEXORA · версия 0.1.0", color = Muted) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("NEXORA", fontSize = 29.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
+                    }
+                    IconButton(onClick = { page = "Профиль" }) {
+                        Icon(Icons.Default.AccountCircle, "Профиль", tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
                 }
-                Spacer(Modifier.weight(1f)); NavigationBar(containerColor = Panel, contentColor = Muted) { listOf("Чаты" to Icons.Default.ChatBubble, "Контакты" to Icons.Default.People, "Группы" to Icons.Default.Groups, "Настройки" to Icons.Default.Settings).forEach { (name, icon) -> NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(icon, null) }, label = { Text(name, fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent, indicatorColor = accent.copy(alpha = .15f))) } }
+                Spacer(Modifier.height(22.dp))
+                when (page) {
+                    "Сообщения" -> {
+                        Text("Сообщения", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedTextField(
+                            value = search, onValueChange = { search = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Поиск чатов и людей", color = Muted) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) },
+                            shape = RoundedCornerShape(17.dp), singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = accent, unfocusedBorderColor = Panel,
+                                focusedContainerColor = Panel, unfocusedContainerColor = Panel,
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White
+                            )
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            listOf("Все", "Личные", "Группы", "Каналы", "Избранное").forEach { item ->
+                                FilterChip(selected = filter == item, onClick = { filter = item }, label = { Text(item) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = accent.copy(alpha = .22f), selectedLabelColor = Color.White, labelColor = Muted))
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (visible.isEmpty()) {
+                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(76.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Forum, null, tint = accent, modifier = Modifier.size(34.dp))
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                    Text(if (search.isBlank()) "Здесь пока пусто" else "Ничего не найдено", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(if (search.isBlank()) "Твои личные чаты, группы и каналы
+появятся здесь." else "Попробуй изменить запрос.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                                }
+                            }
+                        } else {
+                            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                items(visible) { chat ->
+                                    ConversationRow(chat, accent) {
+                                        conversations = conversations.map { if (it == chat) it.copy(favorite = !it.favorite) else it }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "Контакты" -> EmptyPage(Icons.Default.People, "Контакты", "Контакты появятся после подключения поиска пользователей.")
+                    else -> {
+                        Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Spacer(Modifier.height(18.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
+                            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column { Text("Мой профиль", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("Аккаунт ещё не подключён", color = Muted, fontSize = 12.sp) }
+                        }
+                        Spacer(Modifier.height(22.dp))
+                        Text("Внешний вид", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                            listOf(Purple, Cyan, Color(0xFF00C98D), Color(0xFFFF5680), Color(0xFFFFA52F)).forEach { c ->
+                                Box(Modifier.size(38.dp).background(c, CircleShape).clickable { accent = c }, contentAlignment = Alignment.Center) {
+                                    if (accent == c) Icon(Icons.Default.Check, null, tint = Color.White)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(22.dp))
+                        Text("NEXORA · версия 0.2.0", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Это обновление интерфейса. Для реальных аккаунтов, доставки сообщений и синхронизации нужен сервер.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                NavigationBar(containerColor = Panel, contentColor = Muted) {
+                    listOf("Сообщения" to Icons.Default.ChatBubble, "Контакты" to Icons.Default.People, "Профиль" to Icons.Default.Person).forEach { (name, icon) ->
+                        NavigationBarItem(selected = page == name, onClick = { page = name }, icon = { Icon(icon, null) }, label = { Text(name, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent, indicatorColor = accent.copy(alpha = .16f)))
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
             }
         }
     }
 }
 
-@Composable private fun SearchBar() { Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(10.dp)); Text("Поиск сообщений и людей", color = Muted, fontSize = 14.sp) } }
-@Composable private fun Avatar(name: String, color: Color, size: Int) { Box(Modifier.size(size.dp).background(Brush.linearGradient(listOf(color, color.copy(alpha = .45f))), CircleShape), contentAlignment = Alignment.Center) { Text(name.take(1), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size/2).sp) } }
-@Composable private fun ChatRow(chat: Chat, onClick: () -> Unit) { Row(Modifier.fillMaxWidth().background(Panel.copy(alpha = .85f), RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Avatar(chat.name, chat.color, 48); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(chat.name, color = Color.White, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(4.dp)); Text(chat.message, color = Muted, fontSize = 12.sp, maxLines = 1) }; Column(horizontalAlignment = Alignment.End) { Text(chat.time, color = Muted, fontSize = 10.sp); if (chat.unread > 0) { Spacer(Modifier.height(6.dp)); Box(Modifier.background(Purple, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp)) { Text(chat.unread.toString(), color = Color.White, fontSize = 10.sp) } } } } }
+@Composable
+private fun ConversationRow(chat: Conversation, accent: Color, onFavorite: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(when (chat.kind) { ChatKind.PERSONAL -> Icons.Default.Person; ChatKind.GROUP -> Icons.Default.Groups; ChatKind.CHANNEL -> Icons.Default.Campaign }, null, tint = Color.White)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(chat.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(chat.preview, color = Muted, fontSize = 12.sp, maxLines = 1)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(chat.time, color = Muted, fontSize = 10.sp)
+            IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) {
+                Icon(if (chat.favorite) Icons.Default.Star else Icons.Default.StarBorder, "В избранное", tint = if (chat.favorite) accent else Muted, modifier = Modifier.size(17.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyPage(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
+    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = Purple, modifier = Modifier.size(44.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(description, color = Muted, fontSize = 13.sp)
+        }
+    }
+}
