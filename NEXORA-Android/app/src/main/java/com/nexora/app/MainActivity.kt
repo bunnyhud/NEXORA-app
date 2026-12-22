@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -33,55 +34,84 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class ChatKind(val title: String) {
-    PERSONAL("Личные"), GROUP("Группы"), CHANNEL("Каналы")
-}
-private data class Conversation(
-    val title: String,
-    val preview: String,
-    val time: String,
-    val kind: ChatKind,
-    val unread: Int = 0,
-    val favorite: Boolean = false
-)
+private enum class ChatKind(val title: String) { PERSONAL("Личные"), GROUP("Группы"), CHANNEL("Каналы") }
+private data class Conversation(val title: String, val preview: String, val time: String, val kind: ChatKind, val favorite: Boolean = false)
 
 @Composable
 fun NexoraApp() {
-    var page by remember { mutableStateOf("Сообщения") }
-    var filter by remember { mutableStateOf("Все") }
-    var search by remember { mutableStateOf("") }
-    var accent by remember { mutableStateOf(Purple) }
-    var showProfile by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf("Сообщения") }
+    var filter by rememberSaveable { mutableStateOf("Все") }
+    var search by rememberSaveable { mutableStateOf("") }
+    var accentIndex by rememberSaveable { mutableIntStateOf(0) }
+    var displayName by rememberSaveable { mutableStateOf("Мой профиль") }
+    var username by rememberSaveable { mutableStateOf("@nexora_user") }
+    var bio by rememberSaveable { mutableStateOf("В NEXORA — общайся без границ!") }
+    var notifications by rememberSaveable { mutableStateOf(true) }
+    var sounds by rememberSaveable { mutableStateOf(true) }
+    var vibration by rememberSaveable { mutableStateOf(true) }
+    var privateProfile by rememberSaveable { mutableStateOf(false) }
+    var createDialog by remember { mutableStateOf(false) }
+    var createKind by remember { mutableStateOf(ChatKind.GROUP) }
+    var editDialog by remember { mutableStateOf(false) }
+    var addContactDialog by remember { mutableStateOf(false) }
+    var newTitle by remember { mutableStateOf("") }
+    var newContact by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
 
+    val accents = listOf(Purple, Cyan, Color(0xFF00C98D), Color(0xFFFF5680), Color(0xFFFFA52F))
+    val accent = accents[accentIndex]
     val visible = conversations.filter {
         (filter == "Все" || (filter == "Избранное" && it.favorite) || it.kind.title == filter) &&
             (search.isBlank() || it.title.contains(search, true) || it.preview.contains(search, true))
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Bg, surface = Panel)) {
-        Surface(Modifier.fillMaxSize(), color = Bg) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(20.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("NEXORA", fontSize = 29.sp, fontWeight = FontWeight.Black, color = Color.White)
-                        Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
-                    }
-                    IconButton(onClick = { page = "Профиль" }) {
-                        Icon(Icons.Default.AccountCircle, "Профиль", tint = Color.White, modifier = Modifier.size(28.dp))
+        Scaffold(
+            containerColor = Bg,
+            bottomBar = {
+                NavigationBar(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = Panel,
+                    contentColor = Muted,
+                    windowInsets = WindowInsets.navigationBars
+                ) {
+                    listOf("Сообщения" to Icons.Default.ChatBubble, "Контакты" to Icons.Default.People, "Профиль" to Icons.Default.Person).forEach { (name, icon) ->
+                        NavigationBarItem(
+                            selected = page == name || (page == "Настройки" && name == "Профиль"),
+                            onClick = { page = name },
+                            icon = { Icon(icon, null) },
+                            label = { Text(name, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent, indicatorColor = accent.copy(alpha = .16f))
+                        )
                     }
                 }
-                Spacer(Modifier.height(22.dp))
+            },
+            floatingActionButton = {
+                if (page == "Сообщения") FloatingActionButton(
+                    onClick = { createKind = ChatKind.GROUP; newTitle = ""; createDialog = true },
+                    containerColor = accent, contentColor = Color.White, shape = CircleShape
+                ) { Icon(Icons.Default.Add, "Создать") }
+            }
+        ) { innerPadding ->
+            Column(Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 18.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
+                    }
+                    IconButton(onClick = { page = "Профиль" }) { Icon(Icons.Default.AccountCircle, "Профиль", tint = Color.White, modifier = Modifier.size(29.dp)) }
+                }
+                Spacer(Modifier.height(16.dp))
                 when (page) {
                     "Сообщения" -> {
                         Text("Сообщения", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
-                            value = search, onValueChange = { search = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text("Поиск чатов и людей", color = Muted) },
                             leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) },
+                            trailingIcon = { if (search.isNotEmpty()) IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, "Очистить", tint = Muted) } },
                             shape = RoundedCornerShape(17.dp), singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accent, unfocusedBorderColor = Panel,
@@ -89,16 +119,16 @@ fun NexoraApp() {
                                 focusedTextColor = Color.White, unfocusedTextColor = Color.White
                             )
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             listOf("Все", "Личные", "Группы", "Каналы", "Избранное").forEach { item ->
                                 FilterChip(selected = filter == item, onClick = { filter = item }, label = { Text(item) },
                                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = accent.copy(alpha = .22f), selectedLabelColor = Color.White, labelColor = Muted))
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         if (visible.isEmpty()) {
-                            Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(Modifier.size(76.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Forum, null, tint = accent, modifier = Modifier.size(34.dp))
@@ -106,11 +136,11 @@ fun NexoraApp() {
                                     Spacer(Modifier.height(16.dp))
                                     Text(if (search.isBlank()) "Здесь пока пусто" else "Ничего не найдено", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                                     Spacer(Modifier.height(6.dp))
-                                    Text(if (search.isBlank()) "Твои личные чаты, группы и каналы\nпоявятся здесь." else "Попробуй изменить запрос.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                                    Text(if (search.isBlank()) "Создай группу или канал кнопкой +\nили добавь контакт." else "Попробуй изменить запрос.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                                 }
                             }
                         } else {
-                            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 78.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 items(visible) { chat ->
                                     ConversationRow(chat, accent) {
                                         conversations = conversations.map { if (it == chat) it.copy(favorite = !it.favorite) else it }
@@ -119,42 +149,218 @@ fun NexoraApp() {
                             }
                         }
                     }
-                    "Контакты" -> EmptyPage(Icons.Default.People, "Контакты", "Контакты появятся после подключения поиска пользователей.")
+                    "Контакты" -> {
+                        Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Icon(Icons.Default.People, null, tint = accent, modifier = Modifier.size(48.dp))
+                            Spacer(Modifier.height(14.dp))
+                            Text("Контакты", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Добавляй людей, чтобы начать общение.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(18.dp))
+                            Button(onClick = { newContact = ""; addContactDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = accent)) {
+                                Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Добавить контакт")
+                            }
+                            Text("Поиск по номеру появится после подключения сервера.", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                    "Настройки" -> SettingsPage(
+                        accent, accents, accentIndex, { accentIndex = it },
+                        notifications, { notifications = it }, sounds, { sounds = it },
+                        vibration, { vibration = it }, privateProfile, { privateProfile = it }
+                    )
                     else -> {
-                        Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Spacer(Modifier.height(18.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
-                            Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(32.dp))
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column { Text("Мой профиль", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("Аккаунт ещё не подключён", color = Muted, fontSize = 12.sp) }
-                        }
-                        Spacer(Modifier.height(22.dp))
-                        Text("Внешний вид", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                            listOf(Purple, Cyan, Color(0xFF00C98D), Color(0xFFFF5680), Color(0xFFFFA52F)).forEach { c ->
-                                Box(Modifier.size(38.dp).background(c, CircleShape).clickable { accent = c }, contentAlignment = Alignment.Center) {
-                                    if (accent == c) Icon(Icons.Default.Check, null, tint = Color.White)
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Spacer(Modifier.height(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
+                                Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(32.dp))
                                 }
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Text(username, color = Muted, fontSize = 12.sp)
+                                    Text("Аккаунт пока не подключён", color = accent, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = { editDialog = true }) { Icon(Icons.Default.Edit, "Изменить профиль", tint = accent) }
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text(bio, color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(18.dp))
+                            ProfileAction(Icons.Default.Edit, "Редактировать профиль", "Имя, ник и описание") { editDialog = true }
+                            ProfileAction(Icons.Default.Settings, "Настройки", "Уведомления, приватность и внешний вид") { page = "Настройки" }
+                            ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
+                            ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.2.0") { }
+                            Spacer(Modifier.height(14.dp))
+                            Text("Интерфейсный прототип. Реальные аккаунты, поиск по номеру, синхронизация и доставка сообщений требуют серверной части.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                            Spacer(Modifier.height(20.dp))
                         }
-                        Spacer(Modifier.height(22.dp))
-                        Text("NEXORA · версия 0.2.0", color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Это обновление интерфейса. Для реальных аккаунтов, доставки сообщений и синхронизации нужен сервер.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                NavigationBar(containerColor = Panel, contentColor = Muted) {
-                    listOf("Сообщения" to Icons.Default.ChatBubble, "Контакты" to Icons.Default.People, "Профиль" to Icons.Default.Person).forEach { (name, icon) ->
-                        NavigationBarItem(selected = page == name, onClick = { page = name }, icon = { Icon(icon, null) }, label = { Text(name, fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent, indicatorColor = accent.copy(alpha = .16f)))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
             }
+        }
+    }
+
+    if (createDialog) {
+        AlertDialog(
+            onDismissRequest = { createDialog = false },
+            title = { Text("Создать") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CreateOption(Icons.Default.Groups, "Создать группу", "Общение с участниками") { createKind = ChatKind.GROUP }
+                    CreateOption(Icons.Default.Campaign, "Создать канал", "Публикации для подписчиков") { createKind = ChatKind.CHANNEL }
+                    CreateOption(Icons.Default.PersonAdd, "Добавить в контакты", "Найти нового собеседника") { createDialog = false; newContact = ""; addContactDialog = true }
+                    HorizontalDivider(color = Muted.copy(alpha = .2f))
+                    Text("Название ${if (createKind == ChatKind.GROUP) "группы" else "канала"}", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, singleLine = true, placeholder = { Text("Например, Друзья") })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newTitle.isNotBlank()) {
+                        conversations = conversations + Conversation(newTitle.trim(), if (createKind == ChatKind.GROUP) "Новая группа" else "Новый канал", "Сейчас", createKind)
+                        filter = "Все"; createDialog = false
+                    }
+                }) { Text("Создать", color = accent) }
+            },
+            dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Отмена") } },
+            containerColor = Panel, titleContentColor = Color.White, textContentColor = Color.White
+        )
+    }
+
+    if (editDialog) {
+        var nameDraft by remember { mutableStateOf(displayName) }
+        var usernameDraft by remember { mutableStateOf(username) }
+        var bioDraft by remember { mutableStateOf(bio) }
+        AlertDialog(
+            onDismissRequest = { editDialog = false },
+            title = { Text("Редактировать профиль") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(nameDraft, { nameDraft = it }, label = { Text("Имя") }, singleLine = true)
+                    OutlinedTextField(usernameDraft, { usernameDraft = it }, label = { Text("Имя пользователя") }, singleLine = true)
+                    OutlinedTextField(bioDraft, { bioDraft = it }, label = { Text("О себе") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { displayName = nameDraft.ifBlank { "Мой профиль" }; username = usernameDraft; bio = bioDraft; editDialog = false }) { Text("Сохранить", color = accent) }
+            },
+            dismissButton = { TextButton(onClick = { editDialog = false }) { Text("Отмена") } },
+            containerColor = Panel, titleContentColor = Color.White, textContentColor = Color.White
+        )
+    }
+
+    if (addContactDialog) {
+        AlertDialog(
+            onDismissRequest = { addContactDialog = false },
+            title = { Text("Добавить контакт") },
+            text = {
+                Column {
+                    OutlinedTextField(newContact, { newContact = it }, label = { Text("Номер телефона") }, placeholder = { Text("+49...") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Поиск станет доступен после подключения сервера NEXORA.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { addContactDialog = false }) { Text("Понятно", color = accent) } },
+            dismissButton = { TextButton(onClick = { addContactDialog = false }) { Text("Отмена") } },
+            containerColor = Panel, titleContentColor = Color.White, textContentColor = Color.White
+        )
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    accent: Color, accents: List<Color>, accentIndex: Int, onAccent: (Int) -> Unit,
+    notifications: Boolean, onNotifications: (Boolean) -> Unit,
+    sounds: Boolean, onSounds: (Boolean) -> Unit,
+    vibration: Boolean, onVibration: (Boolean) -> Unit,
+    privateProfile: Boolean, onPrivateProfile: (Boolean) -> Unit
+) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Text("Настройки", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Spacer(Modifier.height(18.dp))
+        SettingsHeading("УВЕДОМЛЕНИЯ")
+        SettingSwitch("Уведомления", "Показывать уведомления приложения", notifications, onNotifications)
+        SettingSwitch("Звуки", "Звук новых событий", sounds, onSounds)
+        SettingSwitch("Вибрация", "Вибрация при уведомлениях", vibration, onVibration)
+        Spacer(Modifier.height(12.dp))
+        SettingsHeading("КОНФИДЕНЦИАЛЬНОСТЬ")
+        SettingSwitch("Закрытый профиль", "Скрыть часть данных профиля", privateProfile, onPrivateProfile)
+        Spacer(Modifier.height(12.dp))
+        SettingsHeading("ВНЕШНИЙ ВИД")
+        Text("Акцентный цвет", color = Color.White, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            accents.forEachIndexed { index, color ->
+                Box(Modifier.size(39.dp).background(color, CircleShape).clickable { onAccent(index) }, contentAlignment = Alignment.Center) {
+                    if (accentIndex == index) Icon(Icons.Default.Check, null, tint = Color.White)
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.DarkMode, null, tint = accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Тёмная тема", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Фирменный тёмный стиль NEXORA", color = Muted, fontSize = 11.sp)
+            }
+            Switch(checked = true, onCheckedChange = {}, enabled = false)
+        }
+        Spacer(Modifier.height(18.dp))
+        SettingsHeading("ПРИЛОЖЕНИЕ")
+        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Info, null, tint = accent)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Версия 0.2.0 · Android", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SettingsHeading(value: String) {
+    Text(value, color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
+    Spacer(Modifier.height(7.dp))
+}
+
+@Composable
+private fun ProfileAction(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Panel, RoundedCornerShape(15.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Purple)
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun CreateOption(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).background(Purple.copy(alpha = .18f), CircleShape), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Purple) }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -163,7 +369,11 @@ fun NexoraApp() {
 private fun ConversationRow(chat: Conversation, accent: Color, onFavorite: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(when (chat.kind) { ChatKind.PERSONAL -> Icons.Default.Person; ChatKind.GROUP -> Icons.Default.Groups; ChatKind.CHANNEL -> Icons.Default.Campaign }, null, tint = Color.White)
+            Icon(when (chat.kind) {
+                ChatKind.PERSONAL -> Icons.Default.Person
+                ChatKind.GROUP -> Icons.Default.Groups
+                ChatKind.CHANNEL -> Icons.Default.Campaign
+            }, null, tint = Color.White)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -175,19 +385,6 @@ private fun ConversationRow(chat: Conversation, accent: Color, onFavorite: () ->
             IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) {
                 Icon(if (chat.favorite) Icons.Default.Star else Icons.Default.StarBorder, "В избранное", tint = if (chat.favorite) accent else Muted, modifier = Modifier.size(17.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun EmptyPage(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
-    Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = Purple, modifier = Modifier.size(44.dp))
-            Spacer(Modifier.height(14.dp))
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(description, color = Muted, fontSize = 13.sp)
         }
     }
 }
