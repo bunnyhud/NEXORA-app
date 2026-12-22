@@ -326,7 +326,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.2.0") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.3.1") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Интерфейсный прототип. Реальные аккаунты, поиск по номеру, синхронизация и доставка сообщений требуют серверной части.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -470,7 +470,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.2.0 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.3.1 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
