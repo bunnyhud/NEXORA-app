@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -283,12 +284,11 @@ fun NexoraApp() {
                             Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Spacer(Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
-                                Box(Modifier.size(68.dp).background(Brush.linearGradient(listOf(Color(0xFF07152F), Color(0xFF176B9D), Color(0xFF9CEBFF))), CircleShape), contentAlignment = Alignment.Center) {
-                                    Text("N", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black)
-                                    Icon(Icons.Default.AcUnit, null, tint = Color(0xFFE7FAFF), modifier = Modifier.align(Alignment.TopEnd).size(19.dp))
-                                    Icon(Icons.Default.Star, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).size(17.dp))
-                                    Box(Modifier.align(Alignment.BottomEnd).size(20.dp).background(Color(0xFFEAF8FF), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Favorite, null, tint = Color(0xFF4A83B7), modifier = Modifier.size(11.dp)) }
-                                }
+                                Image(
+                                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.nexora_profile_avatar),
+                                    contentDescription = "Аватар NEXORA",
+                                    modifier = Modifier.size(68.dp).background(Color(0xFF101A3A), RoundedCornerShape(18.dp))
+                                )
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
