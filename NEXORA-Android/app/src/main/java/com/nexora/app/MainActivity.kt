@@ -51,6 +51,38 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
+@Composable
+private fun PhoneLoginScreen(
+    phone: String, onPhoneChange: (String) -> Unit, step: String,
+    code: String, onCodeChange: (String) -> Unit, localCode: String,
+    error: String, onRequestCode: () -> Unit, onVerify: () -> Unit
+) {
+    Box(Modifier.fillMaxSize().background(Bg).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Image(painter = painterResource(id = R.drawable.nexora_profile_avatar), contentDescription = "NEXORA", modifier = Modifier.size(112.dp))
+            Text("NEXORA", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Spacer(Modifier.height(18.dp))
+            if (step == "phone") {
+                Text("Введи номер телефона", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Номер будет показан в твоём профиле.", color = Muted, fontSize = 13.sp)
+                OutlinedTextField(value = phone, onValueChange = onPhoneChange, modifier = Modifier.fillMaxWidth(), label = { Text("Номер телефона") }, placeholder = { Text("+49 123 456789") }, singleLine = true)
+                Button(onClick = onRequestCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Получить код") }
+            } else {
+                Text("Подтверждение номера", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Локальный код для этого устройства:", color = Muted, fontSize = 13.sp)
+                Text(localCode, color = Color(0xFFD4B7FF), fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp)
+                Text("Демонстрационный код внутри приложения. SMS не отправляется.", color = Muted, fontSize = 11.sp)
+                OutlinedTextField(value = code, onValueChange = onCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("4-значный код") }, singleLine = true)
+                Button(onClick = onVerify, modifier = Modifier.fillMaxWidth(), enabled = code.length == 4, colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Подтвердить номер") }
+                TextButton(onClick = onRequestCode) { Text("Создать новый код", color = Color(0xFFD4B7FF)) }
+            }
+            if (error.isNotBlank()) Text(error, color = Color(0xFFFF6B82), fontSize = 12.sp)
+        }
+    }
+}
+
 private enum class ChatKind(val title: String) { PERSONAL("Личные"), GROUP("Группы"), CHANNEL("Каналы") }
 private data class Conversation(val title: String, val preview: String, val time: String, val kind: ChatKind, val favorite: Boolean = false)
 
@@ -85,6 +117,13 @@ fun NexoraApp() {
     var lanRunning by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexora_local", Context.MODE_PRIVATE) }
+    var phoneNumber by rememberSaveable { mutableStateOf(prefs.getString("phone_number", "") ?: "") }
+    var phoneVerified by rememberSaveable { mutableStateOf(prefs.getBoolean("phone_verified", false)) }
+    var authStep by rememberSaveable { mutableStateOf(if (prefs.getBoolean("phone_verified", false)) "done" else "phone") }
+    var localVerificationCode by rememberSaveable { mutableStateOf("") }
+    var enteredVerificationCode by rememberSaveable { mutableStateOf("") }
+    var authError by rememberSaveable { mutableStateOf("") }
+
     val localIp = remember { getLocalIpv4(context) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifications = granted
@@ -120,6 +159,32 @@ fun NexoraApp() {
             .putString("profile_name", displayName).putString("profile_username", username).putString("profile_bio", bio)
             .putInt("accent", accentIndex).putBoolean("notifications", notifications).putBoolean("sounds", sounds)
             .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).apply()
+    }
+
+    LaunchedEffect(phoneNumber, phoneVerified) {
+        prefs.edit().putString("phone_number", phoneNumber).putBoolean("phone_verified", phoneVerified).apply()
+    }
+    if (!phoneVerified) {
+        PhoneLoginScreen(
+            phone = phoneNumber,
+            onPhoneChange = { phoneNumber = it.filter { ch -> ch.isDigit() || ch == '+' }.take(18); authError = "" },
+            step = authStep, code = enteredVerificationCode,
+            onCodeChange = { enteredVerificationCode = it.filter(Char::isDigit).take(4); authError = "" },
+            localCode = localVerificationCode, error = authError,
+            onRequestCode = {
+                if (phoneNumber.count { it.isDigit() } < 7) authError = "Введи корректный номер телефона"
+                else {
+                    localVerificationCode = "%04d".format(kotlin.random.Random.nextInt(10000))
+                    enteredVerificationCode = ""; authStep = "code"; authError = ""
+                }
+            },
+            onVerify = {
+                if (enteredVerificationCode == localVerificationCode && localVerificationCode.length == 4) {
+                    phoneVerified = true; authStep = "done"; authError = ""
+                } else authError = "Неверный код. Попробуй ещё раз."
+            }
+        )
+        return
     }
 
     val accents = listOf(Purple, Cyan, Color(0xFF00C98D), Color(0xFFFF5680), Color(0xFFFFA52F))
@@ -180,7 +245,7 @@ fun NexoraApp() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.nexora_profile_avatar),
+                                painter = painterResource(id = R.drawable.nexora_brand_purple),
                                 contentDescription = "Фирменная фиолетовая эмблема NEXORA",
                                 modifier = Modifier.size(92.dp).background(Color(0xFF0A1025), RoundedCornerShape(19.dp))
                             )
@@ -314,7 +379,7 @@ fun NexoraApp() {
                                 Column(Modifier.weight(1f)) {
                                     Text(displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                                     Text(username, color = Muted, fontSize = 12.sp)
-                                    Text("Аккаунт пока не подключён", color = accent, fontSize = 11.sp)
+                                    Text(phoneNumber, color = Muted, fontSize = 12.sp)\n                                    Text("Номер подтверждён локально", color = accent, fontSize = 11.sp)
                                 }
                                 IconButton(onClick = { editDialog = true }) { Icon(Icons.Default.Edit, "Изменить профиль", tint = accent) }
                             }
@@ -328,7 +393,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
                             ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.3.1") { }
                             Spacer(Modifier.height(14.dp))
-                            Text("Интерфейсный прототип. Реальные аккаунты, поиск по номеру, синхронизация и доставка сообщений требуют серверной части.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                            Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
                         }
                     }
