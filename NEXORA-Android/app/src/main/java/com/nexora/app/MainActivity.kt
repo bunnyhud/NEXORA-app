@@ -491,10 +491,10 @@ private object LocalNexoraServer {
                             val input = peer.getInputStream().bufferedReader()
                             val request = input.readLine().orEmpty()
                             while (input.readLine()?.isNotEmpty() == true) { }
-                            val body = if (request.startsWith("GET /health")) "{\\"app\\":\\"NEXORA\\",\\"status\\":\\"online\\"}" else "{\\"error\\":\\"not_found\\"}"
+                            val body = if (request.startsWith("GET /health")) "{\"app\":\"NEXORA\",\"status\":\"online\"}" else "{\"error\":\"not_found\"}"
                             val status = if (request.startsWith("GET /health")) "200 OK" else "404 Not Found"
                             val output = peer.getOutputStream()
-                            output.write("HTTP/1.1 $status\\r\\nContent-Type: application/json; charset=utf-8\\r\\nContent-Length: ${body.toByteArray().size}\\r\\nConnection: close\\r\\n\\r\\n$body".toByteArray())
+                            output.write("HTTP/1.1 $status\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
                             output.flush()
                         }
                     }
