@@ -1,6 +1,13 @@
 package com.nexora.app
 
 import android.os.Bundle
+import android.net.wifi.WifiManager
+import android.content.Context
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.InetAddress
+import java.net.URL
+import kotlin.concurrent.thread
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -65,6 +72,13 @@ fun NexoraApp() {
     var newTitle by remember { mutableStateOf("") }
     var newContact by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
+    var lanPort by rememberSaveable { mutableStateOf("8765") }
+    var peerIp by rememberSaveable { mutableStateOf("") }
+    var peerPort by rememberSaveable { mutableStateOf("8765") }
+    var lanStatus by rememberSaveable { mutableStateOf("Сервер выключен") }
+    var peerStatus by rememberSaveable { mutableStateOf("Не подключено") }
+    var lanRunning by remember { mutableStateOf(false) }
+    val localIp = remember { getLocalIpv4(context) }
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifications = granted
@@ -198,15 +212,30 @@ fun NexoraApp() {
                     "Настройки" -> SettingsPage(
                         accent, accents, accentIndex, { accentIndex = it },
                         notifications, { notifications = it }, sounds, { sounds = it },
-                        vibration, { vibration = it }, privateProfile, { privateProfile = it }
+                        vibration, { vibration = it }, privateProfile, { privateProfile = it },
+                        localIp, lanPort, { lanPort = it }, lanRunning, lanStatus,
+                        { port -> runCatching { LocalNexoraServer.start(port.toInt()); lanRunning = true; lanStatus = "Сервер запущен на $localIp:$port" }.onFailure { lanStatus = "Ошибка запуска: ${it.message}" } },
+                        { LocalNexoraServer.stop(); lanRunning = false; lanStatus = "Сервер выключен" },
+                        peerIp, { peerIp = it }, peerPort, { peerPort = it }, peerStatus,
+                        { host, port -> thread {
+                            val result = runCatching {
+                                val conn = URL("http://$host:$port/health").openConnection() as java.net.HttpURLConnection
+                                conn.connectTimeout = 2500; conn.readTimeout = 2500
+                                val response = conn.inputStream.bufferedReader().use { it.readText() }
+                                conn.disconnect()
+                                response
+                            }.fold({ "Устройство найдено: $it" }, { "Нет соединения: ${it.message}" })
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { peerStatus = result }
+                        } }
                     )
                     else -> {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                             Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Spacer(Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
-                                Box(Modifier.size(58.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Person, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                                Box(Modifier.size(64.dp).background(Brush.linearGradient(listOf(Color(0xFF163B67), Color(0xFF8DD9FF), Color(0xFFEAF8FF))), CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.AcUnit, null, tint = Color.White, modifier = Modifier.size(35.dp))
+                                    Box(Modifier.align(Alignment.BottomEnd).size(18.dp).background(Color(0xFFEAF8FF), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Star, null, tint = Color(0xFF4A83B7), modifier = Modifier.size(11.dp)) }
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
@@ -223,6 +252,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Settings, "Настройки", "Уведомления, приватность и внешний вид") { page = "Настройки" }
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
+                            ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
                             ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.2.0") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Интерфейсный прототип. Реальные аккаунты, поиск по номеру, синхронизация и доставка сообщений требуют серверной части.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
@@ -307,7 +337,11 @@ private fun SettingsPage(
     notifications: Boolean, onNotifications: (Boolean) -> Unit,
     sounds: Boolean, onSounds: (Boolean) -> Unit,
     vibration: Boolean, onVibration: (Boolean) -> Unit,
-    privateProfile: Boolean, onPrivateProfile: (Boolean) -> Unit
+    privateProfile: Boolean, onPrivateProfile: (Boolean) -> Unit,
+    localIp: String, lanPort: String, onLanPort: (String) -> Unit, lanRunning: Boolean, lanStatus: String,
+    onStartLan: (String) -> Unit, onStopLan: () -> Unit,
+    peerIp: String, onPeerIp: (String) -> Unit, peerPort: String, onPeerPort: (String) -> Unit,
+    peerStatus: String, onConnectPeer: (String, String) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("Настройки", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -320,6 +354,22 @@ private fun SettingsPage(
         SettingsHeading("КОНФИДЕНЦИАЛЬНОСТЬ")
         SettingSwitch("Закрытый профиль", "Скрыть часть данных профиля", privateProfile, onPrivateProfile)
         Spacer(Modifier.height(12.dp))
+        SettingsHeading("ОФФЛАЙН-СЕТЬ · ДО 10 УСТРОЙСТВ")
+        Text("Твой адрес в Wi‑Fi сети", color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text("$localIp:$lanPort", color = Cyan, fontWeight = FontWeight.Bold)
+        OutlinedTextField(lanPort, onLanPort, label = { Text("Порт сервера") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
+        Text(lanStatus, color = Muted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onStartLan(lanPort) }, enabled = !lanRunning, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Запустить сервер") }
+            OutlinedButton(onClick = onStopLan, enabled = lanRunning) { Text("Остановить") }
+        }
+        Text("Подключиться к другому устройству", color = Color.White, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(peerIp, onPeerIp, label = { Text("IP другого устройства") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
+        OutlinedTextField(peerPort, onPeerPort, label = { Text("Порт") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
+        Button(onClick = { onConnectPeer(peerIp, peerPort) }, enabled = peerIp.isNotBlank() && peerPort.toIntOrNull() != null, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Проверить подключение") }
+        Text(peerStatus, color = Muted, fontSize = 12.sp)
+        Text("Оба телефона должны быть в одной Wi‑Fi сети. Сейчас доступна проверка локального соединения; групповой обмен сообщениями и ограничение 10 участников будут следующим этапом.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        Spacer(Modifier.height(14.dp))
         SettingsHeading("ВНЕШНИЙ ВИД")
         Text("Акцентный цвет", color = Color.White, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp))
@@ -419,4 +469,52 @@ private fun ConversationRow(chat: Conversation, accent: Color, onOpen: () -> Uni
             }
         }
     }
+}
+
+
+private object LocalNexoraServer {
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var worker: Thread? = null
+
+    @Synchronized fun start(port: Int) {
+        require(port in 1024..65535) { "Порт должен быть от 1024 до 65535" }
+        stop()
+        val socket = ServerSocket(port, 10, InetAddress.getByName("0.0.0.0"))
+        server = socket
+        worker = thread(name = "NEXORA-LAN", isDaemon = true) {
+            while (!socket.isClosed) {
+                try {
+                    val client = socket.accept()
+                    thread(isDaemon = true) {
+                        client.use { peer ->
+                            peer.soTimeout = 3000
+                            val input = peer.getInputStream().bufferedReader()
+                            val request = input.readLine().orEmpty()
+                            while (input.readLine()?.isNotEmpty() == true) { }
+                            val body = if (request.startsWith("GET /health")) "{\\"app\\":\\"NEXORA\\",\\"status\\":\\"online\\"}" else "{\\"error\\":\\"not_found\\"}"
+                            val status = if (request.startsWith("GET /health")) "200 OK" else "404 Not Found"
+                            val output = peer.getOutputStream()
+                            output.write("HTTP/1.1 $status\\r\\nContent-Type: application/json; charset=utf-8\\r\\nContent-Length: ${body.toByteArray().size}\\r\\nConnection: close\\r\\n\\r\\n$body".toByteArray())
+                            output.flush()
+                        }
+                    }
+                } catch (_: Exception) { if (!socket.isClosed) { } }
+            }
+        }
+    }
+
+    @Synchronized fun stop() {
+        runCatching { server?.close() }
+        server = null
+        worker = null
+    }
+}
+
+private fun getLocalIpv4(context: Context): String {
+    return runCatching {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val value = wifi.connectionInfo.ipAddress
+        if (value == 0) "Не подключён к Wi‑Fi" else
+            listOf(value and 0xff, value shr 8 and 0xff, value shr 16 and 0xff, value shr 24 and 0xff).joinToString(".")
+    }.getOrDefault("IP недоступен")
 }
