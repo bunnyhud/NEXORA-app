@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Bg = Color(0xFF080B16)
 private val Panel = Color(0xFF141A2A)
@@ -72,6 +74,9 @@ fun NexoraApp() {
     var newTitle by remember { mutableStateOf("") }
     var newContact by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
+    var messageDraft by rememberSaveable { mutableStateOf("") }
+    var queuedMessages by remember { mutableStateOf(emptyList<String>()) }
+    val prefs = remember { context.getSharedPreferences("nexora_local", Context.MODE_PRIVATE) }
     var lanPort by rememberSaveable { mutableStateOf("8765") }
     var peerIp by rememberSaveable { mutableStateOf("") }
     var peerPort by rememberSaveable { mutableStateOf("8765") }
@@ -84,10 +89,36 @@ fun NexoraApp() {
         notifications = granted
     }
     LaunchedEffect(Unit) {
+        runCatching {
+            displayName = prefs.getString("profile_name", displayName) ?: displayName
+            username = prefs.getString("profile_username", username) ?: username
+            bio = prefs.getString("profile_bio", bio) ?: bio
+            accentIndex = prefs.getInt("accent", accentIndex).coerceIn(0, 4)
+            notifications = prefs.getBoolean("notifications", notifications)
+            sounds = prefs.getBoolean("sounds", sounds)
+            vibration = prefs.getBoolean("vibration", vibration)
+            privateProfile = prefs.getBoolean("private_profile", privateProfile)
+            val saved = JSONArray(prefs.getString("conversations", "[]"))
+            conversations = (0 until saved.length()).mapNotNull { i -> saved.optJSONObject(i)?.let { obj ->
+                Conversation(obj.optString("title"), obj.optString("preview"), obj.optString("time"), ChatKind.values().firstOrNull { it.name == obj.optString("kind") } ?: ChatKind.GROUP, obj.optBoolean("favorite"))
+            } }
+            val outbox = JSONArray(prefs.getString("outbox", "[]"))
+            queuedMessages = (0 until outbox.length()).map { outbox.optString(it) }
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, queuedMessages) {
+        val chats = JSONArray()
+        conversations.forEach { chat -> chats.put(JSONObject().put("title", chat.title).put("preview", chat.preview).put("time", chat.time).put("kind", chat.kind.name).put("favorite", chat.favorite)) }
+        val outbox = JSONArray(); queuedMessages.forEach { outbox.put(it) }
+        prefs.edit().putString("conversations", chats.toString()).putString("outbox", outbox.toString())
+            .putString("profile_name", displayName).putString("profile_username", username).putString("profile_bio", bio)
+            .putInt("accent", accentIndex).putBoolean("notifications", notifications).putBoolean("sounds", sounds)
+            .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).apply()
     }
 
     val accents = listOf(Purple, Cyan, Color(0xFF00C98D), Color(0xFFFF5680), Color(0xFFFFA52F))
@@ -189,10 +220,29 @@ fun NexoraApp() {
                             Text(openedConversation?.title ?: "Чат", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Text(if (openedConversation?.kind == ChatKind.CHANNEL) "Канал NEXORA" else if (openedConversation?.kind == ChatKind.GROUP) "Групповой чат" else "Личный чат", color = Muted, fontSize = 12.sp)
                             Spacer(Modifier.height(18.dp))
-                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text("Сообщений пока нет", color = Muted)
+                            if (queuedMessages.none { it.startsWith((openedConversation?.title ?: "") + "|~|") }) {
+                                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Напиши первое сообщение", color = Muted) }
+                            } else {
+                                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(queuedMessages.filter { it.startsWith((openedConversation?.title ?: "") + "|~|") }) { item ->
+                                        val body = item.substringAfter("|~|")
+                                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                                            Box(Modifier.background(accent.copy(alpha = .22f), RoundedCornerShape(16.dp)).padding(12.dp)) { Text(body, color = Color.White) }
+                                            Text("В очереди · ожидает сервера", color = Muted, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
                             }
-                            Text("Доставка сообщений между устройствами появится после подключения сервера.", color = Muted, fontSize = 11.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(messageDraft, { messageDraft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение…") }, shape = RoundedCornerShape(18.dp), maxLines = 4,
+                                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = accent, unfocusedBorderColor = Panel, focusedContainerColor = Panel, unfocusedContainerColor = Panel))
+                                IconButton(onClick = {
+                                    val body = messageDraft.trim()
+                                    val title = openedConversation?.title ?: "Чат"
+                                    if (body.isNotEmpty()) { queuedMessages = queuedMessages + "$title|~|$body"; conversations = conversations.map { if (it.title == title) it.copy(preview = body, time = "Сейчас") else it }; messageDraft = "" }
+                                }, enabled = messageDraft.isNotBlank()) { Icon(Icons.Default.Send, "В очередь", tint = accent) }
+                            }
+                            Text("Сообщения сохраняются на этом телефоне и ждут подключения сервера. Автоматическая доставка появится после реализации серверного протокола.", color = Muted, fontSize = 10.sp)
                         }
                     }
                     "Контакты" -> {
@@ -233,9 +283,11 @@ fun NexoraApp() {
                             Text("Твой профиль", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Spacer(Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
-                                Box(Modifier.size(64.dp).background(Brush.linearGradient(listOf(Color(0xFF163B67), Color(0xFF8DD9FF), Color(0xFFEAF8FF))), CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.AcUnit, null, tint = Color.White, modifier = Modifier.size(35.dp))
-                                    Box(Modifier.align(Alignment.BottomEnd).size(18.dp).background(Color(0xFFEAF8FF), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Star, null, tint = Color(0xFF4A83B7), modifier = Modifier.size(11.dp)) }
+                                Box(Modifier.size(68.dp).background(Brush.linearGradient(listOf(Color(0xFF07152F), Color(0xFF176B9D), Color(0xFF9CEBFF))), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("N", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black)
+                                    Icon(Icons.Default.AcUnit, null, tint = Color(0xFFE7FAFF), modifier = Modifier.align(Alignment.TopEnd).size(19.dp))
+                                    Icon(Icons.Default.Star, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).size(17.dp))
+                                    Box(Modifier.align(Alignment.BottomEnd).size(20.dp).background(Color(0xFFEAF8FF), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Favorite, null, tint = Color(0xFF4A83B7), modifier = Modifier.size(11.dp)) }
                                 }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
