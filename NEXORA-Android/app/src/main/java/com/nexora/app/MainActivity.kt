@@ -40,6 +40,7 @@ private data class Conversation(val title: String, val preview: String, val time
 @Composable
 fun NexoraApp() {
     var page by rememberSaveable { mutableStateOf("Сообщения") }
+    var openedConversation by remember { mutableStateOf<Conversation?>(null) }
     var filter by rememberSaveable { mutableStateOf("Все") }
     var search by rememberSaveable { mutableStateOf("") }
     var accentIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -145,11 +146,22 @@ fun NexoraApp() {
                         } else {
                             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 78.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 items(visible) { chat ->
-                                    ConversationRow(chat, accent) {
+                                    ConversationRow(chat, accent, onOpen = { openedConversation = chat; page = "Диалог" }) {
                                         conversations = conversations.map { if (it == chat) it.copy(favorite = !it.favorite) else it }
                                     }
                                 }
                             }
+                        }
+                    }
+                    "Диалог" -> {
+                        Column(Modifier.weight(1f).fillMaxWidth()) {
+                            Text(openedConversation?.title ?: "Чат", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(if (openedConversation?.kind == ChatKind.CHANNEL) "Канал NEXORA" else if (openedConversation?.kind == ChatKind.GROUP) "Групповой чат" else "Личный чат", color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(18.dp))
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("Сообщений пока нет", color = Muted)
+                            }
+                            Text("Доставка сообщений между устройствами появится после подключения сервера.", color = Muted, fontSize = 11.sp)
                         }
                     }
                     "Контакты" -> {
@@ -369,8 +381,8 @@ private fun CreateOption(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 }
 
 @Composable
-private fun ConversationRow(chat: Conversation, accent: Color, onFavorite: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ConversationRow(chat: Conversation, accent: Color, onOpen: () -> Unit, onFavorite: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable(onClick = onOpen).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
             Icon(when (chat.kind) {
                 ChatKind.PERSONAL -> Icons.Default.Person
