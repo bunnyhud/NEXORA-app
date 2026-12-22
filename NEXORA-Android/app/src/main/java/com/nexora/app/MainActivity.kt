@@ -379,7 +379,8 @@ fun NexoraApp() {
                                 Column(Modifier.weight(1f)) {
                                     Text(displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                                     Text(username, color = Muted, fontSize = 12.sp)
-                                    Text(phoneNumber, color = Muted, fontSize = 12.sp)\n                                    Text("Номер подтверждён локально", color = accent, fontSize = 11.sp)
+                                    Text(phoneNumber, color = Muted, fontSize = 12.sp)
+                                    Text("Номер подтверждён локально", color = accent, fontSize = 11.sp)
                                 }
                                 IconButton(onClick = { editDialog = true }) { Icon(Icons.Default.Edit, "Изменить профиль", tint = accent) }
                             }
