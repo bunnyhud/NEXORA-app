@@ -78,8 +78,8 @@ fun NexoraApp() {
     var lanStatus by rememberSaveable { mutableStateOf("Сервер выключен") }
     var peerStatus by rememberSaveable { mutableStateOf("Не подключено") }
     var lanRunning by remember { mutableStateOf(false) }
-    val localIp = remember { getLocalIpv4(context) }
     val context = LocalContext.current
+    val localIp = remember { getLocalIpv4(context) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifications = granted
     }
