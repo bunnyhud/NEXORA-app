@@ -76,7 +76,6 @@ fun NexoraApp() {
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
     var messageDraft by rememberSaveable { mutableStateOf("") }
     var queuedMessages by remember { mutableStateOf(emptyList<String>()) }
-    val prefs = remember { context.getSharedPreferences("nexora_local", Context.MODE_PRIVATE) }
     var lanPort by rememberSaveable { mutableStateOf("8765") }
     var peerIp by rememberSaveable { mutableStateOf("") }
     var peerPort by rememberSaveable { mutableStateOf("8765") }
@@ -84,6 +83,7 @@ fun NexoraApp() {
     var peerStatus by rememberSaveable { mutableStateOf("Не подключено") }
     var lanRunning by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("nexora_local", Context.MODE_PRIVATE) }
     val localIp = remember { getLocalIpv4(context) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifications = granted
