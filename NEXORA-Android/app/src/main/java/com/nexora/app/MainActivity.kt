@@ -106,8 +106,7 @@ fun NexoraApp() {
                                     Spacer(Modifier.height(16.dp))
                                     Text(if (search.isBlank()) "Здесь пока пусто" else "Ничего не найдено", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                                     Spacer(Modifier.height(6.dp))
-                                    Text(if (search.isBlank()) "Твои личные чаты, группы и каналы
-появятся здесь." else "Попробуй изменить запрос.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                                    Text(if (search.isBlank()) "Твои личные чаты, группы и каналы\nпоявятся здесь." else "Попробуй изменить запрос.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                                 }
                             }
                         } else {
@@ -182,7 +181,7 @@ private fun ConversationRow(chat: Conversation, accent: Color, onFavorite: () ->
 
 @Composable
 private fun EmptyPage(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
-    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, tint = Purple, modifier = Modifier.size(44.dp))
             Spacer(Modifier.height(14.dp))
