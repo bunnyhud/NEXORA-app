@@ -277,7 +277,7 @@ private fun SettingsPage(
     vibration: Boolean, onVibration: (Boolean) -> Unit,
     privateProfile: Boolean, onPrivateProfile: (Boolean) -> Unit
 ) {
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("Настройки", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(18.dp))
         SettingsHeading("УВЕДОМЛЕНИЯ")
