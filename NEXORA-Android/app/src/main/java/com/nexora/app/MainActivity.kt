@@ -98,7 +98,7 @@ fun NexoraApp() {
                         }
                         Spacer(Modifier.height(12.dp))
                         if (visible.isEmpty()) {
-                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(Modifier.size(76.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Forum, null, tint = accent, modifier = Modifier.size(34.dp))
