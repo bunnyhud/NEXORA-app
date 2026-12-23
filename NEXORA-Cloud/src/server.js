@@ -9,9 +9,11 @@ const dbPath = process.env.NEXORA_DB_PATH || path.join(here, "..", "data", "nexo
 const port = Number(process.env.PORT || 8080);
 const maxBodyBytes = Number(process.env.MAX_BODY_BYTES || 65536);
 const maxPendingPerDevice = Number(process.env.MAX_PENDING_PER_DEVICE || 1000);
+if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1024 || maxBodyBytes > 1_048_576) throw new Error("MAX_BODY_BYTES must be 1024..1048576");
+if (!Number.isInteger(maxPendingPerDevice) || maxPendingPerDevice < 1 || maxPendingPerDevice > 100_000) throw new Error("MAX_PENDING_PER_DEVICE must be 1..100000");
 const rateWindowMs = 60_000;
 const rateLimit = 60;
-const windows = new Map();
+const windows = new Map();\nlet rateSweepCounter = 0;
 
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be 0..65535");
 if (dbPath !== ":memory:") await import("node:fs/promises").then(fs => fs.mkdir(path.dirname(dbPath), { recursive: true }));
@@ -139,7 +141,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => {
+server.headersTimeout = 10_000;\nserver.requestTimeout = 30_000;\nserver.keepAliveTimeout = 5_000;\nserver.listen(port, "0.0.0.0", () => {
   const address = server.address();
   console.log(`NEXORA Cloud Relay listening on ${typeof address === "object" ? address.port : port}`);
 });
