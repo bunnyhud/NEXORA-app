@@ -120,3 +120,99 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   const empty = await fetch(base + "/v1/inbox", { headers: auth });
   assert.equal((await empty.json()).messages.length, 0);
 });
+
+
+test("registered devices and pending messages survive a full server restart", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "nexora-restart-"));
+  const dbPath = path.join(dir, "persistent.sqlite");
+  const env = {
+    ...process.env,
+    PORT: "0",
+    NEXORA_DB_PATH: dbPath,
+    NEXORA_ADMIN_TOKEN: "restart_test_admin_token_1234567890"
+  };
+
+  const start = async () => {
+    const child = spawn(process.execPath, ["src/server.js"], {
+      cwd: process.cwd(),
+      env,
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let output = "";
+    let errors = "";
+    child.stdout.on("data", chunk => output += chunk.toString());
+    child.stderr.on("data", chunk => errors += chunk.toString());
+    for (let i = 0; i < 100 && !output.includes("listening on"); i++) {
+      if (child.exitCode !== null) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const port = Number(output.match(/listening on (\\d+)/)?.[1]);
+    assert.ok(port > 0, `server should start; stderr: ${errors}`);
+    return { child, base: `http://127.0.0.1:${port}` };
+  };
+
+  const stop = async child => {
+    if (child.exitCode !== null) return;
+    const exited = once(child, "exit");
+    child.kill("SIGTERM");
+    await exited;
+  };
+
+  let current = await start();
+  t.after(async () => {
+    await stop(current.child).catch(() => {});
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const register = async deviceId => {
+    const response = await fetch(current.base + "/v1/devices/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceId })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+
+  const sender = await register("restart_sender_01");
+  const receiver = await register("restart_receiver_01");
+  const senderHeaders = {
+    "content-type": "application/json",
+    authorization: `Bearer ${sender.token}`,
+    "x-nexora-device": sender.deviceId
+  };
+  const messageId = "restart_message_01";
+  const sent = await fetch(current.base + "/v1/messages", {
+    method: "POST",
+    headers: senderHeaders,
+    body: JSON.stringify({
+      id: messageId,
+      recipientDeviceId: receiver.deviceId,
+      ciphertext: "persist-this-encrypted-payload"
+    })
+  });
+  assert.equal(sent.status, 202);
+
+  await stop(current.child);
+  current = await start();
+
+  const receiverHeaders = {
+    authorization: `Bearer ${receiver.token}`,
+    "x-nexora-device": receiver.deviceId
+  };
+  const inbox = await fetch(current.base + "/v1/inbox", { headers: receiverHeaders });
+  assert.equal(inbox.status, 200);
+  const payload = await inbox.json();
+  assert.equal(payload.messages.length, 1);
+  assert.equal(payload.messages[0].id, messageId);
+  assert.equal(payload.messages[0].ciphertext, "persist-this-encrypted-payload");
+
+  const ack = await fetch(current.base + `/v1/messages/${messageId}/ack`, {
+    method: "POST",
+    headers: receiverHeaders
+  });
+  assert.equal(ack.status, 200);
+
+  const empty = await fetch(current.base + "/v1/inbox", { headers: receiverHeaders });
+  assert.equal((await empty.json()).messages.length, 0);
+});
