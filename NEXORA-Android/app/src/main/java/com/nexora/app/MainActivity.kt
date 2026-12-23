@@ -977,6 +977,7 @@ private object LocalNexoraServer {
     @Volatile private var server: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     private val peers = java.util.concurrent.ConcurrentHashMap<String, LanPeer>()
+    private const val MAX_PEERS = 10
     private val inbox = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentLinkedQueue<JSONObject>>()
     private const val MAX_PENDING_PER_PHONE = 500
 
@@ -1018,9 +1019,16 @@ private object LocalNexoraServer {
                                 route == "/register" && request.startsWith("POST ") -> {
                                     val phone = params["phone"].orEmpty().take(40).ifBlank { "Без номера" }
                                     val ip = peer.inetAddress.hostAddress ?: "unknown"
-                                    peers[ip] = LanPeer(phone, ip, System.currentTimeMillis())
-                                    body = JSONObject().put("registered", true).put("phone", phone).toString()
-                                    status = "200 OK"
+                                    val cutoff = System.currentTimeMillis() - 90_000L
+                                    peers.entries.removeAll { it.value.lastSeen < cutoff }
+                                    if (!peers.containsKey(ip) && peers.size >= MAX_PEERS) {
+                                        body = JSONObject().put("registered", false).put("error", "peer_limit").put("limit", MAX_PEERS).toString()
+                                        status = "429 Too Many Requests"
+                                    } else {
+                                        peers[ip] = LanPeer(phone, ip, System.currentTimeMillis())
+                                        body = JSONObject().put("registered", true).put("phone", phone).toString()
+                                        status = "200 OK"
+                                    }
                                 }
                                 route == "/message" && request.startsWith("GET ") -> {
                                     val to = params["to"].orEmpty().take(80)
