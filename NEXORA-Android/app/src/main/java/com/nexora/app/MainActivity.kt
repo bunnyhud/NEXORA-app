@@ -483,14 +483,20 @@ fun NexoraApp() {
                         peerIp, { peerIp = it }, peerPort, { peerPort = it }, peerStatus,
                         { host, port -> thread {
                             val result = runCatching {
-                                val conn = URL("http://$host:$port/health").openConnection() as java.net.HttpURLConnection
-                                conn.connectTimeout = 2500; conn.readTimeout = 2500
-                                val response = conn.inputStream.bufferedReader().use { it.readText() }
-                                conn.disconnect()
-                                response
-                            }.fold({ "Устройство найдено: $it" }, { "Нет соединения: ${it.message}" })
+                                val health = URL("http://$host:$port/health").openConnection() as java.net.HttpURLConnection
+                                health.connectTimeout = 3500; health.readTimeout = 3500
+                                val response = health.inputStream.bufferedReader().use { it.readText() }
+                                health.disconnect()
+                                val register = URL("http://$host:$port/register?phone=" + java.net.URLEncoder.encode(phoneNumber.ifBlank { "Без номера" }, "UTF-8")).openConnection() as java.net.HttpURLConnection
+                                register.requestMethod = "POST"; register.connectTimeout = 3500; register.readTimeout = 3500
+                                val registered = register.inputStream.bufferedReader().use { it.readText() }
+                                register.disconnect()
+                                "$response · $registered"
+                            }.fold({ "Устройство найдено и зарегистрировано в LAN" }, { "Нет соединения: ${it.message}" })
                             android.os.Handler(android.os.Looper.getMainLooper()).post { peerStatus = result }
-                        } }
+                        } },
+                        lanPeers,
+                        { lanPeers = LocalNexoraServer.getPeers() }
                     )
                     else -> {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -928,7 +934,7 @@ private object LocalNexoraServer {
                                 }
                             }
                             val output = peer.getOutputStream()
-                            output.write("HTTP/1.1 $status\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: \${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
+                            output.write("HTTP/1.1 $status\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
                             output.flush()
                         }
                     }
