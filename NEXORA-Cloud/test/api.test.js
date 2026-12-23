@@ -30,6 +30,17 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   const auth = { authorization: `Bearer ${receiver.token}`, "x-nexora-device": receiver.deviceId };
   const sent = await fetch(base + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${sender.token}`, "x-nexora-device": sender.deviceId }, body: JSON.stringify({ id: "message_0001", recipientDeviceId: receiver.deviceId, ciphertext: "opaque-encrypted-payload" }) });
   assert.equal(sent.status, 202);
+
+  // The relay must reject a replayed message ID and never expose an inbox without device auth.
+  const duplicate = await fetch(base + "/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${sender.token}`, "x-nexora-device": sender.deviceId },
+    body: JSON.stringify({ id: "message_0001", recipientDeviceId: receiver.deviceId, ciphertext: "replayed-payload" })
+  });
+  assert.equal(duplicate.status, 409);
+  const unauthenticated = await fetch(base + "/v1/inbox");
+  assert.equal(unauthenticated.status, 401);
+
   const inbox = await fetch(base + "/v1/inbox", { headers: auth });
   assert.equal(inbox.status, 200);
   assert.equal((await inbox.json()).messages[0].id, "message_0001");
