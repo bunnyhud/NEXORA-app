@@ -68,14 +68,33 @@ private fun PhoneLoginScreen(
             if (step == "phone") {
                 Text("Введи номер телефона", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text("Номер будет показан в твоём профиле.", color = Muted, fontSize = 13.sp)
-                OutlinedTextField(value = phone, onValueChange = onPhoneChange, modifier = Modifier.fillMaxWidth(), label = { Text("Номер телефона") }, placeholder = { Text("+49 123 456789") }, singleLine = true)
+                OutlinedTextField(
+                    value = phone, onValueChange = onPhoneChange, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Номер телефона", color = Color(0xFFB8C2D8)) },
+                    placeholder = { Text("+49 123 456789", color = Color(0xFF8994AA)) }, singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        cursorColor = Purple, focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF39445D),
+                        focusedLabelColor = Color(0xFFD4B7FF), unfocusedLabelColor = Color(0xFFB8C2D8),
+                        focusedContainerColor = Panel, unfocusedContainerColor = Panel
+                    )
+                )
                 Button(onClick = onRequestCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Получить код") }
             } else {
                 Text("Подтверждение номера", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text("Локальный код для этого устройства:", color = Muted, fontSize = 13.sp)
                 Text(localCode, color = Color(0xFFD4B7FF), fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp)
                 Text("Демонстрационный код внутри приложения. SMS не отправляется.", color = Muted, fontSize = 11.sp)
-                OutlinedTextField(value = code, onValueChange = onCodeChange, modifier = Modifier.fillMaxWidth(), label = { Text("4-значный код") }, singleLine = true)
+                OutlinedTextField(
+                    value = code, onValueChange = onCodeChange, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("4-значный код", color = Color(0xFFB8C2D8)) }, singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        cursorColor = Purple, focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF39445D),
+                        focusedLabelColor = Color(0xFFD4B7FF), unfocusedLabelColor = Color(0xFFB8C2D8),
+                        focusedContainerColor = Panel, unfocusedContainerColor = Panel
+                    )
+                )
                 Button(onClick = onVerify, modifier = Modifier.fillMaxWidth(), enabled = code.length == 4, colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Подтвердить номер") }
                 TextButton(onClick = onRequestCode) { Text("Создать новый код", color = Color(0xFFD4B7FF)) }
             }
@@ -215,12 +234,17 @@ fun NexoraApp() {
                     contentColor = Muted,
                     windowInsets = WindowInsets.navigationBars
                 ) {
-                    listOf("Сообщения" to Icons.Default.ChatBubble, "Контакты" to Icons.Default.People, "Профиль" to Icons.Default.Person).forEach { (name, icon) ->
+                    listOf(
+                        "Сообщения" to Icons.Default.ChatBubble,
+                        "Контакты" to Icons.Default.People,
+                        "Настройки" to Icons.Default.Settings,
+                        "Профиль" to Icons.Default.Person
+                    ).forEach { (name, icon) ->
                         NavigationBarItem(
-                            selected = page == name || (page == "Настройки" && name == "Профиль"),
+                            selected = page == name,
                             onClick = { page = name },
                             icon = { Icon(icon, null) },
-                            label = { Text(name, fontSize = 10.sp) },
+                            label = { Text(name, fontSize = 9.sp, maxLines = 1) },
                             colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent, indicatorColor = accent.copy(alpha = .16f))
                         )
                     }
@@ -243,6 +267,17 @@ fun NexoraApp() {
                         Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
                         Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
                     }
+                    Surface(
+                        onClick = { page = "Настройки" },
+                        color = if (lanRunning) Color(0xFF123C35) else Panel,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Default.Wifi, null, tint = if (lanRunning) Color(0xFF55E6B5) else Muted, modifier = Modifier.size(15.dp))
+                            Text(if (lanRunning) "LAN ON" else "LAN", color = if (lanRunning) Color(0xFF55E6B5) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.width(5.dp))
                     IconButton(onClick = { page = "Профиль" }) {
                         Image(painter = painterResource(id = R.drawable.nexora_profile_avatar), contentDescription = "Профиль NEXORA", modifier = Modifier.size(34.dp))
                     }
@@ -393,7 +428,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.3") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.4") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -574,7 +609,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.4.3 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.4.4 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
