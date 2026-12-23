@@ -1,0 +1,151 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dbPath = process.env.NEXORA_DB_PATH || path.join(here, "..", "data", "nexora.sqlite");
+const port = Number(process.env.PORT || 8080);
+const maxBodyBytes = Number(process.env.MAX_BODY_BYTES || 65536);
+const maxPendingPerDevice = Number(process.env.MAX_PENDING_PER_DEVICE || 1000);
+const rateWindowMs = 60_000;
+const rateLimit = 60;
+const windows = new Map();
+
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be 0..65535");
+if (dbPath !== ":memory:") await import("node:fs/promises").then(fs => fs.mkdir(path.dirname(dbPath), { recursive: true }));
+
+const db = new DatabaseSync(dbPath);
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS devices (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    sender_device_id TEXT NOT NULL REFERENCES devices(id),
+    recipient_device_id TEXT NOT NULL REFERENCES devices(id),
+    ciphertext TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    delivered_at INTEGER,
+    UNIQUE(sender_device_id, id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_inbox
+    ON messages(recipient_device_id, delivered_at, created_at);
+`);
+
+const statements = {
+  device: db.prepare("SELECT id FROM devices WHERE id = ? AND token_hash = ?"),
+  insertDevice: db.prepare("INSERT INTO devices(id, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?)"),
+  touchDevice: db.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?"),
+  pendingCount: db.prepare("SELECT COUNT(*) AS count FROM messages WHERE recipient_device_id = ? AND delivered_at IS NULL AND expires_at > ?"),
+  insertMessage: db.prepare("INSERT INTO messages(id, sender_device_id, recipient_device_id, ciphertext, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)"),
+  inbox: db.prepare("SELECT id, sender_device_id AS senderDeviceId, ciphertext, created_at AS createdAt FROM messages WHERE recipient_device_id = ? AND delivered_at IS NULL AND expires_at > ? ORDER BY created_at LIMIT ?"),
+  ack: db.prepare("UPDATE messages SET delivered_at = ? WHERE id = ? AND recipient_device_id = ? AND delivered_at IS NULL"),
+  cleanup: db.prepare("DELETE FROM messages WHERE expires_at <= ?")
+};
+
+function json(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(body), "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  res.end(body);
+}
+function rateAllowed(ip) {
+  const now = Date.now();
+  let item = windows.get(ip);
+  if (!item || now - item.start >= rateWindowMs) item = { start: now, count: 0 };
+  item.count += 1;
+  windows.set(ip, item);
+  return item.count <= rateLimit;
+}
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBodyBytes) throw Object.assign(new Error("Request body too large"), { status: 413 });
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  catch { throw Object.assign(new Error("Invalid JSON"), { status: 400 }); }
+}
+function authenticate(req, res) {
+  const match = /^Bearer ([A-Za-z0-9_-]{32,})$/.exec(req.headers.authorization || "");
+  const deviceId = req.headers["x-nexora-device"];
+  if (!match || typeof deviceId !== "string" || deviceId.length > 80) {
+    json(res, 401, { error: "unauthorized" }); return null;
+  }
+  const tokenHash = crypto.createHash("sha256").update(match[1]).digest("hex");
+  const device = statements.device.get(deviceId, tokenHash);
+  if (!device) { json(res, 401, { error: "unauthorized" }); return null; }
+  statements.touchDevice.run(Date.now(), deviceId);
+  return deviceId;
+}
+function validId(value) { return typeof value === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(value); }
+
+const server = http.createServer(async (req, res) => {
+  const ip = req.socket.remoteAddress || "unknown";
+  if (!rateAllowed(ip)) return json(res, 429, { error: "rate_limited" });
+  const url = new URL(req.url || "/", "http://localhost");
+  try {
+    if (req.method === "GET" && url.pathname === "/health") {
+      statements.cleanup.run(Date.now());
+      return json(res, 200, { service: "nexora-cloud-relay", status: "ok", version: "0.1.0", timestamp: Date.now() });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/devices/register") {
+      const body = await readJson(req);
+      const id = body.deviceId;
+      if (!validId(id)) return json(res, 400, { error: "invalid_device_id" });
+      const token = crypto.randomBytes(32).toString("base64url");
+      const hash = crypto.createHash("sha256").update(token).digest("hex");
+      const now = Date.now();
+      try { statements.insertDevice.run(id, hash, now, now); }
+      catch { return json(res, 409, { error: "device_already_registered" }); }
+      return json(res, 201, { deviceId: id, token, warning: "Store this token securely. It cannot be retrieved again." });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/messages") {
+      const sender = authenticate(req, res); if (!sender) return;
+      const body = await readJson(req);
+      if (!validId(body.id) || !validId(body.recipientDeviceId) || typeof body.ciphertext !== "string" || body.ciphertext.length < 1 || body.ciphertext.length > 48_000) {
+        return json(res, 400, { error: "invalid_message" });
+      }
+      if (!db.prepare("SELECT id FROM devices WHERE id = ?").get(body.recipientDeviceId)) return json(res, 404, { error: "recipient_not_found" });
+      const now = Date.now();
+      if (statements.pendingCount.get(body.recipientDeviceId, now).count >= maxPendingPerDevice) return json(res, 429, { error: "recipient_queue_full" });
+      try { statements.insertMessage.run(body.id, sender, body.recipientDeviceId, body.ciphertext, now, now + 30 * 24 * 60 * 60 * 1000); }
+      catch { return json(res, 409, { error: "duplicate_message_id" }); }
+      return json(res, 202, { accepted: true, id: body.id, expiresAt: now + 30 * 24 * 60 * 60 * 1000 });
+    }
+    if (req.method === "GET" && url.pathname === "/v1/inbox") {
+      const deviceId = authenticate(req, res); if (!deviceId) return;
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 50)));
+      return json(res, 200, { messages: statements.inbox.all(deviceId, Date.now(), limit) });
+    }
+    const ackMatch = /^\/v1\/messages\/([A-Za-z0-9_-]{8,80})\/ack$/.exec(url.pathname);
+    if (req.method === "POST" && ackMatch) {
+      const deviceId = authenticate(req, res); if (!deviceId) return;
+      const result = statements.ack.run(Date.now(), ackMatch[1], deviceId);
+      return json(res, result.changes ? 200 : 404, result.changes ? { acknowledged: true } : { error: "message_not_found" });
+    }
+    return json(res, 404, { error: "not_found" });
+  } catch (error) {
+    return json(res, error.status || 500, { error: error.status ? error.message : "internal_error" });
+  }
+});
+
+server.listen(port, "0.0.0.0", () => {
+  const address = server.address();
+  console.log(`NEXORA Cloud Relay listening on ${typeof address === "object" ? address.port : port}`);
+});
+function shutdown() {
+  server.close(() => { db.close(); process.exit(0); });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
