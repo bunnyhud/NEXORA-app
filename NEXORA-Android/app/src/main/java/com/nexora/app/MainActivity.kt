@@ -461,7 +461,7 @@ fun NexoraApp() {
     if (createDialog) {
         AlertDialog(
             onDismissRequest = { createDialog = false },
-            title = { Text("Создать") },
+            title = { Text("Создать", color = Color.White, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CreateOption(Icons.Default.Groups, "Создать группу", "Общение с участниками") { createKind = ChatKind.GROUP }
@@ -469,7 +469,24 @@ fun NexoraApp() {
                     CreateOption(Icons.Default.PersonAdd, "Добавить в контакты", "Найти нового собеседника") { createDialog = false; newContact = ""; addContactDialog = true }
                     HorizontalDivider(color = Muted.copy(alpha = .2f))
                     Text("Название ${if (createKind == ChatKind.GROUP) "группы" else "канала"}", color = Muted, fontSize = 12.sp)
-                    OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, singleLine = true, placeholder = { Text("Например, Друзья") })
+                    OutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+                        placeholder = { Text("Например, Друзья", color = Color(0xFF8994AA)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            disabledTextColor = Color.White,
+                            cursorColor = accent,
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = Color(0xFF39445D),
+                            focusedContainerColor = Bg,
+                            unfocusedContainerColor = Bg
+                        )
+                    )
                 }
             },
             confirmButton = {
