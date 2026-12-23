@@ -34,6 +34,13 @@ db.exec(`
     created_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS pairing_codes (
+    code_hash TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL,
+    max_uses INTEGER NOT NULL,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS messages (
     id TEXT PRIMARY KEY,
     sender_device_id TEXT NOT NULL REFERENCES devices(id),
@@ -284,6 +291,21 @@ const server = http.createServer(async (req, res) => {
       if (!adminSecret || expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
         return json(res, 401, { error: "admin_unauthorized" });
       }
+      if (req.method === "POST" && url.pathname === "/v1/admin/pairing-codes") {
+        const body = await readJson(req);
+        const maxUses = body?.maxUses ?? 1;
+        const expiresInHours = body?.expiresInHours ?? 24;
+        if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100 ||
+            !Number.isInteger(expiresInHours) || expiresInHours < 1 || expiresInHours > 720) {
+          return json(res, 400, { error: "invalid_pairing_code_options" });
+        }
+        const code = crypto.randomBytes(24).toString("base64url");
+        const codeHash = crypto.createHash("sha256").update(code).digest("hex");
+        const now = Date.now();
+        db.prepare("INSERT INTO pairing_codes(code_hash, expires_at, max_uses, used_count, created_at) VALUES (?, ?, ?, 0, ?)")
+          .run(codeHash, now + expiresInHours * 60 * 60 * 1000, maxUses, now);
+        return json(res, 201, { code, expiresAt: now + expiresInHours * 60 * 60 * 1000, maxUses });
+      }
       if (req.method === "GET" && url.pathname === "/v1/admin/config") {
         const config = readConfig();
         return json(res, 200, {
@@ -347,13 +369,32 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/v1/devices/register") {
       const body = await readJson(req);
-      const id = body.deviceId;
+      const id = body?.deviceId;
       if (!validId(id)) return json(res, 400, { error: "invalid_device_id" });
+      if (db.prepare("SELECT id FROM devices WHERE id = ?").get(id)) return json(res, 409, { error: "device_already_registered" });
+      const pairingRequired = process.env.NEXORA_REQUIRE_PAIRING === "1";
+      if (pairingRequired && (typeof body.pairingCode !== "string" || body.pairingCode.length < 20 || body.pairingCode.length > 100)) {
+        return json(res, 403, { error: "pairing_code_required" });
+      }
       const token = crypto.randomBytes(32).toString("base64url");
       const hash = crypto.createHash("sha256").update(token).digest("hex");
       const now = Date.now();
-      try { statements.insertDevice.run(id, hash, now, now); }
-      catch { return json(res, 409, { error: "device_already_registered" }); }
+      try {
+        db.exec("BEGIN IMMEDIATE");
+        if (pairingRequired) {
+          const codeHash = crypto.createHash("sha256").update(body.pairingCode).digest("hex");
+          const consumed = db.prepare("UPDATE pairing_codes SET used_count = used_count + 1 WHERE code_hash = ? AND expires_at > ? AND used_count < max_uses").run(codeHash, now);
+          if (!consumed.changes) {
+            db.exec("ROLLBACK");
+            return json(res, 403, { error: "pairing_code_invalid_or_expired" });
+          }
+        }
+        statements.insertDevice.run(id, hash, now, now);
+        db.exec("COMMIT");
+      } catch {
+        try { db.exec("ROLLBACK"); } catch {}
+        return json(res, 409, { error: "device_registration_failed" });
+      }
       return json(res, 201, { deviceId: id, token, warning: "Store this token securely. It cannot be retrieved again." });
     }
     if (req.method === "POST" && url.pathname === "/v1/messages") {
