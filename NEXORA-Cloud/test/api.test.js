@@ -146,7 +146,7 @@ test("registered devices and pending messages survive a full server restart", as
       if (child.exitCode !== null) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    const port = Number(output.match(/listening on (\\d+)/)?.[1]);
+    const port = Number(output.match(/listening on (\d+)/)?.[1]);
     assert.ok(port > 0, `server should start; stderr: ${errors}`);
     return { child, base: `http://127.0.0.1:${port}` };
   };
@@ -244,7 +244,7 @@ test("optional pairing mode requires a single-use admin-issued code", async (t) 
     if (child.exitCode !== null) break;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  const port = Number(output.match(/listening on (\\d+)/)?.[1]);
+  const port = Number(output.match(/listening on (\d+)/)?.[1]);
   assert.ok(port > 0, `server should start; stderr: ${errors}`);
   const base = `http://127.0.0.1:${port}`;
   const adminHeaders = {
