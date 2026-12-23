@@ -9,7 +9,7 @@ import path from "node:path";
 test("device registration, durable inbox delivery and acknowledgement", async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "nexora-cloud-"));
   const child = spawn(process.execPath, ["src/server.js"], {
-    cwd: path.resolve("NEXORA-Cloud"),
+    cwd: process.cwd(),
     env: { ...process.env, PORT: "0", NEXORA_DB_PATH: path.join(dir, "test.sqlite") },
     stdio: ["ignore", "pipe", "pipe"]
   });
