@@ -44,6 +44,15 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
     method: "PUT", headers: adminHeaders, body: JSON.stringify({ features: { executeArbitraryCode: true } })
   });
   assert.equal(invalidFeature.status, 400);
+  const entitlementSaved = await fetch(base + "/v1/admin/entitlements/premium_user_01", {
+    method: "PUT", headers: adminHeaders,
+    body: JSON.stringify({ premiumUntil: Date.now() + 86400000 })
+  });
+  assert.equal(entitlementSaved.status, 200);
+  const premiumState = await (await fetch(base + "/v1/public/entitlements/premium_user_01")).json();
+  assert.equal(premiumState.premium, true);
+  const entitlementRemoved = await fetch(base + "/v1/admin/entitlements/premium_user_01", { method: "DELETE", headers: adminHeaders });
+  assert.equal(entitlementRemoved.status, 200);
   const testerSaved = await fetch(base + "/v1/admin/beta-testers", {
     method: "PUT", headers: adminHeaders,
     body: JSON.stringify({ userId: "beta_brother_01", displayName: "Бета-тестер", verified: true })
