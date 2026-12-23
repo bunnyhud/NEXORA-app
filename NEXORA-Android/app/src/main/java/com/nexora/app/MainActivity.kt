@@ -47,6 +47,7 @@ import org.json.JSONObject
 
 
 private fun postNexoraJson(baseUrl: String, route: String, payload: JSONObject): JSONObject {
+    require(baseUrl.startsWith("https://", ignoreCase = true)) { "Сервер входа должен использовать HTTPS." }
     val connection = (URL(baseUrl.trimEnd('/') + route).openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
         connectTimeout = 12_000
