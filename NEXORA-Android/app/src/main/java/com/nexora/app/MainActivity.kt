@@ -511,17 +511,46 @@ fun NexoraApp() {
                         }
                     }
                     "Контакты" -> {
-                        Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(Icons.Default.People, null, tint = accent, modifier = Modifier.size(48.dp))
-                            Spacer(Modifier.height(14.dp))
-                            Text("Контакты", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Добавляй людей, чтобы начать общение.", color = Muted, fontSize = 13.sp)
-                            Spacer(Modifier.height(18.dp))
-                            Button(onClick = { newContact = ""; addContactDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = accent)) {
-                                Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Добавить контакт")
+                        val personalContacts = conversations.filter { it.kind == ChatKind.PERSONAL }
+                            .filter { search.isBlank() || it.title.contains(search, true) || it.preview.contains(search, true) }
+                            .sortedWith(compareByDescending<Conversation> { it.favorite }.thenBy { it.title.lowercase() })
+                        Column(Modifier.weight(1f).fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Контакты", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                                    Text("${personalContacts.size} сохранено на устройстве", color = Muted, fontSize = 11.sp)
+                                }
+                                Button(onClick = { newContact = ""; addContactDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = accent)) {
+                                    Icon(Icons.Default.PersonAdd, null); Spacer(Modifier.width(6.dp)); Text("Добавить")
+                                }
                             }
-                            Text("Поиск по номеру появится после подключения сервера.", color = Muted, fontSize = 11.sp)
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("Поиск по номеру", color = Muted) },
+                                leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) }, singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, unfocusedBorderColor = Panel, focusedContainerColor = Panel, unfocusedContainerColor = Panel, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            if (personalContacts.isEmpty()) {
+                                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.PeopleOutline, null, tint = accent, modifier = Modifier.size(48.dp))
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(if (search.isBlank()) "Контактов пока нет" else "Ничего не найдено", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        Text("Добавь номер телефона, чтобы создать личный чат.", color = Muted, fontSize = 12.sp)
+                                    }
+                                }
+                            } else {
+                                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    items(personalContacts) { contact ->
+                                        ConversationRow(contact, accent, onOpen = { openedConversation = contact; page = "Диалог" }) {
+                                            conversations = conversations.map { if (it == contact) it.copy(favorite = !it.favorite) else it }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     "Настройки" -> SettingsPage(
