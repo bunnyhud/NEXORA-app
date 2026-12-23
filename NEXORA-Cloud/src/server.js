@@ -99,6 +99,7 @@ const statements = {
   failOtp: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL"),
   consumeOtp: db.prepare("UPDATE login_codes SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < 5"),
   deleteOtp: db.prepare("DELETE FROM login_codes WHERE id = ?"),
+  invalidateOtp: db.prepare("UPDATE login_codes SET consumed_at = ? WHERE phone_hash = ? AND consumed_at IS NULL"),
   device: db.prepare("SELECT id FROM devices WHERE id = ? AND token_hash = ?"),
   insertDevice: db.prepare("INSERT INTO devices(id, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?)"),
   touchDevice: db.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?"),
@@ -186,6 +187,8 @@ const server = http.createServer(async (req, res) => {
       }
       if (!otpPepper || otpPepper.length < 32) return json(res, 503, { error: "otp_service_not_configured" });
       if (!firebaseMessaging && process.env.NEXORA_TEST_PUSH_MODE !== "1") return json(res, 503, { error: "push_delivery_not_configured" });
+      statements.invalidateOtp.run(now, phoneHash);
+      db.prepare("DELETE FROM login_codes WHERE expires_at <= ? OR (consumed_at IS NOT NULL AND consumed_at < ?)").run(now, now - 24 * 60 * 60 * 1000);
       const challengeId = crypto.randomBytes(24).toString("base64url");
       const code = process.env.NEXORA_TEST_PUSH_MODE === "1" && process.env.NEXORA_TEST_OTP_CODE
         ? process.env.NEXORA_TEST_OTP_CODE
