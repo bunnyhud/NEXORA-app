@@ -55,6 +55,11 @@ db.exec(`
     verified INTEGER NOT NULL DEFAULT 1,
     updated_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS entitlements (
+    user_id TEXT PRIMARY KEY,
+    premium_until INTEGER,
+    updated_at INTEGER NOT NULL
+  );
 `);
 
 const statements = {
@@ -146,6 +151,12 @@ const server = http.createServer(async (req, res) => {
       const rows = db.prepare("SELECT key, value FROM app_config").all();
       return Object.fromEntries(rows.map(row => [row.key, JSON.parse(row.value)]));
     };
+    const entitlementPublicMatch = /^\/v1\/public\/entitlements\/([A-Za-z0-9_.@-]{3,80})$/.exec(url.pathname);
+    if (req.method === "GET" && entitlementPublicMatch) {
+      const row = db.prepare("SELECT premium_until AS premiumUntil FROM entitlements WHERE user_id = ?").get(entitlementPublicMatch[1]);
+      const until = row?.premiumUntil ?? null;
+      return json(res, 200, { premium: until !== null && until > Date.now(), premiumUntil: until });
+    }
     const badgeMatch = /^\/v1\/public\/badges\/([A-Za-z0-9_.@-]{3,80})$/.exec(url.pathname);
     if (req.method === "GET" && badgeMatch) {
       const tester = db.prepare("SELECT verified FROM beta_testers WHERE user_id = ?").get(badgeMatch[1]);
@@ -173,7 +184,8 @@ const server = http.createServer(async (req, res) => {
           features: { ...defaultFeatures, ...(config.features || {}) },
           gifts: config.gifts || defaultGifts,
           paymentPhone: config.paymentPhone || process.env.NEXORA_PAYMENT_PHONE || "",
-          betaTesters: db.prepare("SELECT user_id AS userId, display_name AS displayName, verified FROM beta_testers ORDER BY display_name").all()
+          betaTesters: db.prepare("SELECT user_id AS userId, display_name AS displayName, verified FROM beta_testers ORDER BY display_name").all(),
+          entitlements: db.prepare("SELECT user_id AS userId, premium_until AS premiumUntil FROM entitlements ORDER BY user_id").all()
         });
       }
       if (req.method === "PUT" && url.pathname === "/v1/admin/config") {
@@ -203,6 +215,21 @@ const server = http.createServer(async (req, res) => {
         db.prepare("INSERT INTO beta_testers(user_id, display_name, verified, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name, verified=excluded.verified, updated_at=excluded.updated_at")
           .run(body.userId, body.displayName.trim(), body.verified ? 1 : 0, Date.now());
         return json(res, 200, { saved: true });
+      }
+      if (req.method === "PUT" && url.pathname.startsWith("/v1/admin/entitlements/")) {
+        const userId = decodeURIComponent(url.pathname.substring("/v1/admin/entitlements/".length));
+        const body = await readJson(req);
+        if (!/^[A-Za-z0-9_.@-]{3,80}$/.test(userId) || !body || (body.premiumUntil !== null && (!Number.isSafeInteger(body.premiumUntil) || body.premiumUntil <= 0))) {
+          return json(res, 400, { error: "invalid_entitlement" });
+        }
+        db.prepare("INSERT INTO entitlements(user_id, premium_until, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET premium_until=excluded.premium_until, updated_at=excluded.updated_at")
+          .run(userId, body.premiumUntil, Date.now());
+        return json(res, 200, { saved: true });
+      }
+      if (req.method === "DELETE" && url.pathname.startsWith("/v1/admin/entitlements/")) {
+        const userId = decodeURIComponent(url.pathname.substring("/v1/admin/entitlements/".length));
+        const result = db.prepare("DELETE FROM entitlements WHERE user_id = ?").run(userId);
+        return json(res, result.changes ? 200 : 404, result.changes ? { deleted: true } : { error: "not_found" });
       }
       if (req.method === "DELETE" && url.pathname.startsWith("/v1/admin/beta-testers/")) {
         const userId = decodeURIComponent(url.pathname.substring("/v1/admin/beta-testers/".length));
