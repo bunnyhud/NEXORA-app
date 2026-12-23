@@ -271,7 +271,7 @@ fun NexoraApp() {
                 val from = item.optString("from").ifBlank { "LAN контакт" }
                 val body = item.optString("text")
                 if (body.isNotBlank()) {
-                    val row = "$from|~|$body"
+                    val row = "IN|$from|~|$body"
                     if (row !in queuedMessages) queuedMessages = queuedMessages + row
                 }
             }
@@ -468,8 +468,8 @@ fun NexoraApp() {
                                     Text(openedConversation?.title ?: "Чат", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     Text(if (openedConversation?.kind == ChatKind.CHANNEL) "Канал NEXORA" else if (openedConversation?.kind == ChatKind.GROUP) "Групповой чат" else "Личный чат", color = Muted, fontSize = 12.sp)
                                 }
-                                IconButton(onClick = { clearChatDialog = true }, enabled = queuedMessages.any { it.startsWith((openedConversation?.title ?: "") + "|~|") }) {
-                                    Icon(Icons.Default.DeleteOutline, "Очистить локальную переписку", tint = if (queuedMessages.any { it.startsWith((openedConversation?.title ?: "") + "|~|") }) accent else Muted)
+                                IconButton(onClick = { clearChatDialog = true }, enabled = queuedMessages.any { it.startsWith((openedConversation?.title ?: "") + "|~|") || it.startsWith("IN|" + (openedConversation?.title ?: "") + "|~|") || it.startsWith("OUT|" + (openedConversation?.title ?: "") + "|~|") }) {
+                                    Icon(Icons.Default.DeleteOutline, "Очистить локальную переписку", tint = if (queuedMessages.any { it.startsWith((openedConversation?.title ?: "") + "|~|") || it.startsWith("IN|" + (openedConversation?.title ?: "") + "|~|") || it.startsWith("OUT|" + (openedConversation?.title ?: "") + "|~|") }) accent else Muted)
                                 }
                             }
                             Spacer(Modifier.height(18.dp))
@@ -477,9 +477,12 @@ fun NexoraApp() {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Напиши первое сообщение", color = Muted) }
                             } else {
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(queuedMessages.filter { it.startsWith((openedConversation?.title ?: "") + "|~|") }) { item ->
+                                    items(queuedMessages.filter { item ->
+                                        val key = if (item.startsWith("IN|") || item.startsWith("OUT|")) item.substringAfter("|").substringBefore("|~|") else item.substringBefore("|~|")
+                                        key == (openedConversation?.title ?: "")
+                                    }) { item ->
                                         val body = item.substringAfter("|~|")
-                                        val incoming = item.startsWith(phoneNumber + "|~|")
+                                        val incoming = item.startsWith("IN|")
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (incoming) Alignment.Start else Alignment.End) {
                                             Box(
                                                 Modifier.background(if (incoming) Panel else accent.copy(alpha = .20f), RoundedCornerShape(17.dp))
@@ -498,7 +501,7 @@ fun NexoraApp() {
                                     val body = messageDraft.trim()
                                     val title = openedConversation?.title ?: "Чат"
                                     if (body.isNotEmpty()) {
-                                        queuedMessages = queuedMessages + "$title|~|$body"
+                                        queuedMessages = queuedMessages + "OUT|$title|~|$body"
                                         conversations = conversations.map { if (it.title == title) it.copy(preview = body, time = "Сейчас") else it }
                                         messageDraft = ""
                                         val target = peerIp.trim()
@@ -639,8 +642,7 @@ fun NexoraApp() {
             text = { Text("Все локально сохранённые сообщения этого диалога будут удалены с этого устройства. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val prefix = "$chatTitle|~|"
-                    queuedMessages = queuedMessages.filterNot { it.startsWith(prefix) }
+                    queuedMessages = queuedMessages.filterNot { it.startsWith("$chatTitle|~|") || it.startsWith("IN|$chatTitle|~|") || it.startsWith("OUT|$chatTitle|~|") }
                     conversations = conversations.map { if (it.title == chatTitle) it.copy(preview = "Переписка очищена", time = "Сейчас") else it }
                     clearChatDialog = false
                 }) { Text("Очистить", color = Color(0xFFFF6B82)) }
