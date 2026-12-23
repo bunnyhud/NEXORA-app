@@ -243,7 +243,7 @@ fun NexoraApp() {
     LaunchedEffect(lanRunning, phoneNumber) {
         while (lanRunning && phoneNumber.isNotBlank()) {
             val result = runCatching {
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val url = URL("http://127.0.0.1:$lanPort/inbox?phone=" + java.net.URLEncoder.encode(phoneNumber, "UTF-8"))
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 3000; conn.readTimeout = 3000
