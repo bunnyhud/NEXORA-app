@@ -18,6 +18,7 @@ android {
         buildConfigField("String", "NEXORA_FIREBASE_API_KEY", "\"${project.findProperty("NEXORA_FIREBASE_API_KEY") ?: ""}\"")
         buildConfigField("String", "NEXORA_FIREBASE_PROJECT_ID", "\"${project.findProperty("NEXORA_FIREBASE_PROJECT_ID") ?: ""}\"")
         buildConfigField("String", "NEXORA_FIREBASE_SENDER_ID", "\"${project.findProperty("NEXORA_FIREBASE_SENDER_ID") ?: ""}\"")
+        buildConfigField("String", "NEXORA_CLOUD_URL", "\"${project.findProperty("NEXORA_CLOUD_URL") ?: ""}\"")
     }
 
     buildFeatures { buildConfig = true }
