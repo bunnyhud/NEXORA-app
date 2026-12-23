@@ -26,7 +26,7 @@ class NexoraApplication : Application() {
                 .build()
             val firebase = FirebaseApp.initializeApp(this, options)
                 ?: FirebaseApp.getInstance()
-            FirebaseMessaging.getInstance(firebase).token.addOnSuccessListener { token ->
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
                 getSharedPreferences("nexora_local", MODE_PRIVATE).edit()
                     .putString("fcm_push_token", token).apply()
             }
