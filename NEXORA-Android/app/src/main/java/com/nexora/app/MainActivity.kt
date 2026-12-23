@@ -193,6 +193,9 @@ fun NexoraApp() {
     var authError by rememberSaveable { mutableStateOf("") }
     var authChallengeId by rememberSaveable { mutableStateOf("") }
     var pushCode by rememberSaveable { mutableStateOf(false) }
+    var studioImageUri by rememberSaveable { mutableStateOf("") }
+    var vaultItems by remember { mutableStateOf(emptyList<String>()) }
+    var toolNotice by rememberSaveable { mutableStateOf("") }
 
     val localIp = remember { getLocalIpv4(context) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -201,9 +204,7 @@ fun NexoraApp() {
             avatarUri = uri.toString()
         }
     }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        notifications = granted
-    }
+NaN
     LaunchedEffect(Unit) {
         runCatching {
             displayName = prefs.getString("profile_name", displayName) ?: displayName
@@ -222,6 +223,9 @@ fun NexoraApp() {
             conversations = (0 until saved.length()).mapNotNull { i -> saved.optJSONObject(i)?.let { obj ->
                 Conversation(obj.optString("title"), obj.optString("preview"), obj.optString("time"), ChatKind.values().firstOrNull { it.name == obj.optString("kind") } ?: ChatKind.GROUP, obj.optBoolean("favorite"))
             } }
+            studioImageUri = prefs.getString("studio_image_uri", studioImageUri) ?: studioImageUri
+            val savedVault = JSONArray(prefs.getString("vault_items", "[]"))
+            vaultItems = (0 until savedVault.length()).map { savedVault.optString(it) }
             val outbox = JSONArray(prefs.getString("outbox", "[]"))
             queuedMessages = (0 until outbox.length()).map { outbox.optString(it) }
         }
@@ -232,7 +236,7 @@ fun NexoraApp() {
         }
     }
 
-    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages, lanPort, peerIp, peerPort, preferencesLoaded) {
+    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages, lanPort, peerIp, peerPort, studioImageUri, vaultItems, preferencesLoaded) {
         if (!preferencesLoaded) return@LaunchedEffect
         val chats = JSONArray()
         conversations.forEach { chat -> chats.put(JSONObject().put("title", chat.title).put("preview", chat.preview).put("time", chat.time).put("kind", chat.kind.name).put("favorite", chat.favorite)) }
@@ -241,7 +245,8 @@ fun NexoraApp() {
             .putString("profile_name", displayName).putString("profile_username", username).putString("profile_bio", bio)
             .putInt("accent", accentIndex).putBoolean("notifications", notifications).putBoolean("sounds", sounds)
             .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).putString("avatar_uri", avatarUri)
-            .putString("lan_port", lanPort).putString("peer_ip", peerIp).putString("peer_port", peerPort).apply()
+            .putString("lan_port", lanPort).putString("peer_ip", peerIp).putString("peer_port", peerPort)
+            .putString("studio_image_uri", studioImageUri).putString("vault_items", JSONArray(vaultItems).toString()).apply()
     }
 
     LaunchedEffect(phoneNumber, phoneVerified) {
@@ -369,7 +374,8 @@ fun NexoraApp() {
                         "Сообщения" to Icons.Default.ChatBubble,
                         "Контакты" to Icons.Default.People,
                         "Настройки" to Icons.Default.Settings,
-                        "Профиль" to Icons.Default.Person
+                        "Профиль" to Icons.Default.Person,
+                        "Инструменты" to Icons.Default.Apps
                     ).forEach { (name, icon) ->
                         NavigationBarItem(
                             selected = page == name,
@@ -415,7 +421,19 @@ fun NexoraApp() {
                 }
                 Spacer(Modifier.height(16.dp))
                 when (page) {
-                    "Обзор" -> OverviewPage(accent, displayName, conversations.size, queuedMessages.size, lanRunning, { page = "Сообщения" }, { page = "Контакты" }, { page = "Настройки" }, { page = "Профиль" })
+                    "Обзор" -> OverviewPage(accent, displayName, conversations.size, queuedMessages.size, lanRunning, { page = "Сообщения" }, { page = "Контакты" }, { page = "Настройки" }, { page = "Профиль" }, { page = "Инструменты" })
+                    "Инструменты" -> ToolsPage(
+                        accent = accent,
+                        studioImageUri = studioImageUri,
+                        vaultItems = vaultItems,
+                        notice = toolNotice,
+                        onStudio = { studioPicker.launch(arrayOf("image/*")) },
+                        onVault = { vaultPicker.launch(arrayOf("*/*")) },
+                        onQrScan = { qrPicker.launch(arrayOf("image/*")) },
+                        onShare = { page = "Настройки" },
+                        onNoticeDismiss = { toolNotice = "" },
+                        onVaultRemove = { item -> vaultItems = vaultItems - item }
+                    )
                     "Сообщения" -> {
                         Text("Сообщения", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Spacer(Modifier.height(12.dp))
@@ -856,7 +874,7 @@ private fun SettingsPage(
 }
 
 @Composable
-private fun OverviewPage(accent: Color, displayName: String, chatCount: Int, queuedCount: Int, lanRunning: Boolean, onMessages: () -> Unit, onContacts: () -> Unit, onSettings: () -> Unit, onProfile: () -> Unit) {
+private fun OverviewPage(accent: Color, displayName: String, chatCount: Int, queuedCount: Int, lanRunning: Boolean, onMessages: () -> Unit, onContacts: () -> Unit, onSettings: () -> Unit, onProfile: () -> Unit, onTools: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("ТВОЁ ПРОСТРАНСТВО", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
@@ -883,12 +901,115 @@ private fun OverviewPage(accent: Color, displayName: String, chatCount: Int, que
         OverviewAction(Icons.Default.People, "Контакты", "Управление контактами", accent, onContacts)
         OverviewAction(Icons.Default.Person, "Мой профиль", "Аватар, имя и описание", accent, onProfile)
         OverviewAction(Icons.Default.Tune, "Настройки", "Внешний вид, приватность и LAN", accent, onSettings)
+        OverviewAction(Icons.Default.Apps, "NEXORA Studio & Tools", "Файлы, фото, QR, игры и помощник", accent, onTools)
         Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Info, null, tint = accent); Spacer(Modifier.width(10.dp))
             Column { Text("Локальный режим", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp); Text("История и очередь хранятся на этом устройстве. Серверная доставка пока не подключена.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun ToolsPage(
+    accent: Color,
+    studioImageUri: String,
+    vaultItems: List<String>,
+    notice: String,
+    onStudio: () -> Unit,
+    onVault: () -> Unit,
+    onQrScan: () -> Unit,
+    onShare: () -> Unit,
+    onNoticeDismiss: () -> Unit,
+    onVaultRemove: (String) -> Unit
+) {
+    var gameOpen by remember { mutableStateOf(false) }
+    var aiOpen by remember { mutableStateOf(false) }
+    var translateOpen by remember { mutableStateOf(false) }
+    var cells by remember { mutableStateOf(List(9) { "" }) }
+    var xTurn by remember { mutableStateOf(true) }
+    var aiPrompt by remember { mutableStateOf("") }
+    var translationInput by remember { mutableStateOf("") }
+    var aiAnswer by remember { mutableStateOf("") }
+    var translationResult by remember { mutableStateOf("") }
+    val winner = remember(cells) {
+        val lines = listOf(listOf(0,1,2), listOf(3,4,5), listOf(6,7,8), listOf(0,3,6), listOf(1,4,7), listOf(2,5,8), listOf(0,4,8), listOf(2,4,6))
+        lines.firstOrNull { cells[it[0]].isNotEmpty() && cells[it[0]] == cells[it[1]] && cells[it[1]] == cells[it[2]] }?.let { cells[it[0]] }
+            ?: if (cells.all { it.isNotEmpty() }) "Ничья" else ""
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("NEXORA TOOLS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
+        Text("Всё необходимое — внутри", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+        Text("Локальные инструменты работают прямо на телефоне. Сетевые функции требуют подключения.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+        OverviewAction(Icons.Default.PhotoLibrary, "Studio · Фото", if (studioImageUri.isBlank()) "Открыть изображение из галереи" else "Изображение выбрано · открыть другое", accent, onStudio)
+        if (studioImageUri.isNotBlank()) {
+            Image(painter = rememberAsyncImagePainter(studioImageUri), contentDescription = "Выбранное изображение Studio", modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        OverviewAction(Icons.Default.Folder, "Vault · Файлы", "Локальный список выбранных документов · ${vaultItems.size}", accent, onVault)
+        vaultItems.takeLast(5).forEach { item ->
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.InsertDriveFile, null, tint = accent)
+                Text(item.substringBefore("|"), color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, fontSize = 12.sp)
+                IconButton(onClick = { onVaultRemove(item) }) { Icon(Icons.Default.Close, "Убрать из списка", tint = Muted) }
+            }
+        }
+        OverviewAction(Icons.Default.SportsEsports, "Games · Крестики-нолики", "Мини-игра для двух игроков на одном устройстве", accent) { gameOpen = true }
+        OverviewAction(Icons.Default.AutoAwesome, "NEXORA AI · Помощник", "Быстрые локальные подсказки без отправки данных", accent) { aiOpen = true }
+        OverviewAction(Icons.Default.Translate, "Translate · Переводчик", "Небольшой офлайн-словарь RU ↔ EN", accent) { translateOpen = true }
+        OverviewAction(Icons.Default.QrCodeScanner, "QR Scanner · Сканер", "Распознать QR-код с сохранённого изображения", accent, onQrScan)
+        OverviewAction(Icons.Default.Wifi, "Share · LAN", "Настроить локальное подключение устройств", accent, onShare)
+        Text("Часть модулей пока работает локально или в beta. Облачный AI, автоматический перевод и передача файлов появятся после подключения соответствующих сервисов.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Spacer(Modifier.height(18.dp))
+    }
+    if (notice.isNotBlank()) AlertDialog(onDismissRequest = onNoticeDismiss, title = { Text("QR Scanner") }, text = { Text(notice) }, confirmButton = { TextButton(onClick = onNoticeDismiss) { Text("Закрыть", color = accent) } }, containerColor = Panel, titleContentColor = Color.White, textContentColor = Muted)
+    if (gameOpen) AlertDialog(
+        onDismissRequest = { gameOpen = false },
+        title = { Text("Крестики-нолики", color = Color.White) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(when { winner == "Ничья" -> "Ничья!"; winner.isNotBlank() -> "Победил $winner"; else -> "Ход: ${if (xTurn) "X" else "O"}" }, color = accent, fontWeight = FontWeight.Bold)
+                for (row in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (col in 0..2) {
+                        val index = row * 3 + col
+                        Button(onClick = { if (cells[index].isEmpty() && winner.isEmpty()) { cells = cells.toMutableList().also { it[index] = if (xTurn) "X" else "O" }; xTurn = !xTurn } }, enabled = cells[index].isEmpty() && winner.isEmpty(), modifier = Modifier.size(64.dp), colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = accent)) { Text(cells[index], fontSize = 24.sp, fontWeight = FontWeight.Black) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { cells = List(9) { "" }; xTurn = true }) { Text("Заново", color = accent) } },
+        dismissButton = { TextButton(onClick = { gameOpen = false }) { Text("Закрыть") } },
+        containerColor = Panel, titleContentColor = Color.White, textContentColor = Muted
+    )
+    if (aiOpen) AlertDialog(
+        onDismissRequest = { aiOpen = false },
+        title = { Text("NEXORA AI · локальный режим") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(aiPrompt, { aiPrompt = it }, label = { Text("Что подсказать?") }, minLines = 2)
+            if (aiAnswer.isNotBlank()) Text(aiAnswer, color = Color.White, fontSize = 13.sp)
+        } },
+        confirmButton = { TextButton(onClick = { aiAnswer = when {
+            aiPrompt.contains("привет", true) -> "Привет! Я локальный помощник NEXORA. Могу подсказать идеи для общения и организации чатов."
+            aiPrompt.contains("парол", true) -> "Используй уникальный длинный пароль и включи двухфакторную защиту."
+            aiPrompt.contains("иде", true) -> "Попробуй создать тематическую группу, закрепить важные сообщения и распределить роли."
+            else -> "Локальный помощник работает без сети и пока отвечает набором встроенных советов. Для полноценного AI нужен сервер или подключённая модель."
+        } } ) { Text("Спросить", color = accent) } },
+        dismissButton = { TextButton(onClick = { aiOpen = false; aiAnswer = "" }) { Text("Закрыть") } },
+        containerColor = Panel, titleContentColor = Color.White, textContentColor = Muted
+    )
+    if (translateOpen) AlertDialog(
+        onDismissRequest = { translateOpen = false },
+        title = { Text("Офлайн-переводчик RU ↔ EN") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(translationInput, { translationInput = it }, label = { Text("Слово или фраза") })
+            if (translationResult.isNotBlank()) Text(translationResult, color = Color.White)
+        } },
+        confirmButton = { TextButton(onClick = {
+            val dictionary = mapOf("привет" to "hello", "спасибо" to "thank you", "пока" to "bye", "доброе утро" to "good morning", "как дела" to "how are you", "hello" to "привет", "thank you" to "спасибо", "bye" to "пока", "good morning" to "доброе утро", "how are you" to "как дела")
+            translationResult = dictionary[translationInput.trim().lowercase()] ?: "Пока нет перевода этой фразы в офлайн-словаре."
+        }) { Text("Перевести", color = accent) } },
+        dismissButton = { TextButton(onClick = { translateOpen = false }) { Text("Закрыть") } },
+        containerColor = Panel, titleContentColor = Color.White, textContentColor = Muted
+    )
 }
 
 @Composable
