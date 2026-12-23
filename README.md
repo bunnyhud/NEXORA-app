@@ -20,3 +20,8 @@ Open `NEXORA-iOS` in Xcode on macOS, create/select an iOS App target named `NEXO
 
 ## Next engineering milestone
 Implement encrypted peer discovery and message transport. Android and iOS have different platform APIs, so a shared protocol and a tested cross-platform transport layer should be designed before claiming Android ↔ iPhone interoperability.
+
+
+<!-- NEXORA 0.3.0 build trigger -->
+
+<!-- winter icon rebuild -->
