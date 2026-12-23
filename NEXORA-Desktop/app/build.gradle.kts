@@ -21,7 +21,7 @@ compose.desktop {
         mainClass = "com.nexora.desktop.MainKt"
         nativeDistributions {
             packageName = "NEXORA"
-            packageVersion = "0.1.0"
+            packageVersion = "1.0.0"
             description = "NEXORA Messenger desktop client"
             vendor = "NEXORA"
             targetFormats(
