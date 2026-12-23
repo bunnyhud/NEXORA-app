@@ -214,6 +214,9 @@ fun NexoraApp() {
             vibration = prefs.getBoolean("vibration", vibration)
             privateProfile = prefs.getBoolean("private_profile", privateProfile)
             avatarUri = prefs.getString("avatar_uri", avatarUri) ?: avatarUri
+            lanPort = prefs.getString("lan_port", lanPort) ?: lanPort
+            peerIp = prefs.getString("peer_ip", peerIp) ?: peerIp
+            peerPort = prefs.getString("peer_port", peerPort) ?: peerPort
             val saved = JSONArray(prefs.getString("conversations", "[]"))
             conversations = (0 until saved.length()).mapNotNull { i -> saved.optJSONObject(i)?.let { obj ->
                 Conversation(obj.optString("title"), obj.optString("preview"), obj.optString("time"), ChatKind.values().firstOrNull { it.name == obj.optString("kind") } ?: ChatKind.GROUP, obj.optBoolean("favorite"))
@@ -234,11 +237,18 @@ fun NexoraApp() {
         prefs.edit().putString("conversations", chats.toString()).putString("outbox", outbox.toString())
             .putString("profile_name", displayName).putString("profile_username", username).putString("profile_bio", bio)
             .putInt("accent", accentIndex).putBoolean("notifications", notifications).putBoolean("sounds", sounds)
-            .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).putString("avatar_uri", avatarUri).apply()
+            .putBoolean("vibration", vibration).putBoolean("private_profile", privateProfile).putString("avatar_uri", avatarUri)
+            .putString("lan_port", lanPort).putString("peer_ip", peerIp).putString("peer_port", peerPort).apply()
     }
 
     LaunchedEffect(phoneNumber, phoneVerified) {
         prefs.edit().putString("phone_number", phoneNumber).putBoolean("phone_verified", phoneVerified).apply()
+    }
+    LaunchedEffect(lanRunning) {
+        while (lanRunning) {
+            lanPeers = LocalNexoraServer.getPeers()
+            kotlinx.coroutines.delay(3000)
+        }
     }
     LaunchedEffect(lanRunning, phoneNumber) {
         while (lanRunning && phoneNumber.isNotBlank()) {
