@@ -20,6 +20,9 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   const port = Number(output.match(/listening on (\d+)/)?.[1]);
   assert.ok(port > 0, "server should start on an ephemeral port");
   const base = `http://127.0.0.1:${port}`;
+  const adminPage = await fetch(base + "/admin");
+  assert.equal(adminPage.status, 200);
+  assert.match(await adminPage.text(), /NEXORA/);
   const publicConfig = await fetch(base + "/v1/public/config");
   assert.equal(publicConfig.status, 200);
   const publicData = await publicConfig.json();
