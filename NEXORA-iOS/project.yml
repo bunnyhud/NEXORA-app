@@ -1,0 +1,21 @@
+name: NEXORA
+options:
+  bundleIdPrefix: com.nexora
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  NEXORA:
+    type: application
+    platform: iOS
+    sources:
+      - path: NEXORA
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nexora.messenger
+        PRODUCT_NAME: NEXORA
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: NEXORA
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
