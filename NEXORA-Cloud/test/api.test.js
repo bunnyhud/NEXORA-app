@@ -80,6 +80,17 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   assert.equal(testers.betaTesters[0].verified, 1);
   const testerRemoved = await fetch(base + "/v1/admin/beta-testers/beta_brother_01", { method: "DELETE", headers: adminHeaders });
   assert.equal(testerRemoved.status, 200);
+  const pushRegistered = await fetch(base + "/v1/auth/push-token", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone: "+12025550123", deviceId: "otp_device_0001", pushToken: "fake-fcm-token-for-integration-tests-only" })
+  });
+  assert.equal(pushRegistered.status, 200);
+  const otpUnavailable = await fetch(base + "/v1/auth/code/request", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone: "+12025550123", deviceId: "otp_device_0001" })
+  });
+  assert.equal(otpUnavailable.status, 503);
+
   const register = async deviceId => {
     const response = await fetch(base + "/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId }) });
     assert.equal(response.status, 201);
