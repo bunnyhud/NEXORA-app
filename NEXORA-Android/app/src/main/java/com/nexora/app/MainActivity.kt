@@ -108,6 +108,7 @@ fun NexoraApp() {
     var addContactDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var newContact by remember { mutableStateOf("") }
+    var contactError by remember { mutableStateOf("") }
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
     var messageDraft by rememberSaveable { mutableStateOf("") }
     var queuedMessages by remember { mutableStateOf(emptyList<String>()) }
@@ -471,10 +472,28 @@ fun NexoraApp() {
                 Column {
                     OutlinedTextField(newContact, { newContact = it }, label = { Text("Номер телефона") }, placeholder = { Text("+49...") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, cursorColor = accent, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
                     Spacer(Modifier.height(8.dp))
-                    Text("Поиск станет доступен после подключения сервера NEXORA.", color = Muted, fontSize = 12.sp)
+                    Text("Контакт сохранится на этом телефоне. Поиск и синхронизация появятся после подключения сервера NEXORA.", color = Muted, fontSize = 12.sp)
+                    if (contactError.isNotBlank()) Text(contactError, color = Color(0xFFFF6B82), fontSize = 12.sp)
                 }
             },
-            confirmButton = { TextButton(onClick = { addContactDialog = false }) { Text("Понятно", color = accent) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val normalized = newContact.filter { it.isDigit() || it == '+' }
+                    if (normalized.count { it.isDigit() } < 7) {
+                        contactError = "Введи корректный номер телефона"
+                    } else {
+                        val existing = conversations.firstOrNull { it.kind == ChatKind.PERSONAL && it.title == normalized }
+                        val contact = existing ?: Conversation(normalized, "Контакт добавлен · локально", "Сейчас", ChatKind.PERSONAL)
+                        if (existing == null) conversations = conversations + contact
+                        filter = "Все"
+                        search = ""
+                        openedConversation = contact
+                        page = "Диалог"
+                        addContactDialog = false
+                        contactError = ""
+                    }
+                }) { Text("Добавить", color = accent) }
+            },
             dismissButton = { TextButton(onClick = { addContactDialog = false }) { Text("Отмена") } },
             containerColor = Panel, titleContentColor = Color.White, textContentColor = Color.White
         )
