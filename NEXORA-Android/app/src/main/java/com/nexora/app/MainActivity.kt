@@ -209,7 +209,46 @@ fun NexoraApp() {
             avatarUri = uri.toString()
         }
     }
-NaN
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    val studioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            studioImageUri = uri.toString()
+            toolNotice = "Изображение открыто в Studio."
+        }
+    }
+
+    val vaultPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val item = uri.toString()
+            if (item !in vaultItems) vaultItems = vaultItems + item
+            toolNotice = "Файл добавлен в локальный список Vault."
+        }
+    }
+
+    val qrPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val bitmap = android.graphics.BitmapFactory.decodeStream(stream)
+                        ?: error("Не удалось открыть изображение.")
+                    val pixels = IntArray(bitmap.width * bitmap.height)
+                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                    val source = RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
+                    MultiFormatReader().decode(com.google.zxing.BinaryBitmap(HybridBinarizer(source))).text
+                } ?: error("Не удалось прочитать файл.")
+            }
+            toolNotice = result.fold(
+                onSuccess = { "QR: $it" },
+                onFailure = { "QR не распознан: проверь изображение и попробуй снова." }
+            )
+        }
+    }
     LaunchedEffect(Unit) {
         runCatching {
             displayName = prefs.getString("profile_name", displayName) ?: displayName
