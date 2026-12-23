@@ -230,7 +230,7 @@ fun NexoraApp() {
         }
     }
 
-    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages) {
+    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages, lanPort, peerIp, peerPort) {
         val chats = JSONArray()
         conversations.forEach { chat -> chats.put(JSONObject().put("title", chat.title).put("preview", chat.preview).put("time", chat.time).put("kind", chat.kind.name).put("favorite", chat.favorite)) }
         val outbox = JSONArray(); queuedMessages.forEach { outbox.put(it) }
