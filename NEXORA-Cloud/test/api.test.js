@@ -297,3 +297,63 @@ test("optional pairing mode requires a single-use admin-issued code", async (t) 
   assert.equal(replay.status, 403);
   assert.equal((await replay.json()).error, "pairing_code_invalid_or_expired");
 });
+
+
+test("admin can revoke an unused pairing code before it is redeemed", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "nexora-pairing-revoke-"));
+  const child = spawn(process.execPath, ["src/server.js"], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PORT: "0",
+      NEXORA_DB_PATH: path.join(dir, "pairing-revoke.sqlite"),
+      NEXORA_REQUIRE_PAIRING: "1",
+      NEXORA_ADMIN_TOKEN: "pairing_revoke_admin_token_123456"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  let errors = "";
+  child.stdout.on("data", chunk => output += chunk.toString());
+  child.stderr.on("data", chunk => errors += chunk.toString());
+  t.after(async () => {
+    child.kill("SIGTERM");
+    await once(child, "exit").catch(() => {});
+    await rm(dir, { recursive: true, force: true });
+  });
+  for (let i = 0; i < 100 && !output.includes("listening on"); i++) {
+    if (child.exitCode !== null) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const port = Number(output.match(/listening on (\\d+)/)?.[1]);
+  assert.ok(port > 0, `server should start; stderr: ${errors}`);
+  const base = `http://127.0.0.1:${port}`;
+  const headers = {
+    authorization: "Bearer pairing_revoke_admin_token_123456",
+    "content-type": "application/json"
+  };
+  const issued = await fetch(base + "/v1/admin/pairing-codes", {
+    method: "POST", headers, body: JSON.stringify({ maxUses: 1 })
+  });
+  assert.equal(issued.status, 201);
+  const { code } = await issued.json();
+
+  const revoked = await fetch(base + "/v1/admin/pairing-codes", {
+    method: "DELETE", headers, body: JSON.stringify({ code })
+  });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(await revoked.json(), { revoked: true });
+
+  const registration = await fetch(base + "/v1/devices/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "revoked_device_01", pairingCode: code })
+  });
+  assert.equal(registration.status, 403);
+  assert.equal((await registration.json()).error, "pairing_code_invalid_or_expired");
+
+  const repeatedRevoke = await fetch(base + "/v1/admin/pairing-codes", {
+    method: "DELETE", headers, body: JSON.stringify({ code })
+  });
+  assert.equal(repeatedRevoke.status, 404);
+});
