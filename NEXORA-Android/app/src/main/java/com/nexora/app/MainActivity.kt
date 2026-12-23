@@ -182,6 +182,7 @@ fun NexoraApp() {
     var peerStatus by rememberSaveable { mutableStateOf("Не подключено") }
     var lanRunning by remember { mutableStateOf(false) }
     var lanPeers by remember { mutableStateOf(emptyList<LanPeer>()) }
+    var preferencesLoaded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexora_local", Context.MODE_PRIVATE) }
     var phoneNumber by rememberSaveable { mutableStateOf(prefs.getString("phone_number", "") ?: "") }
@@ -224,13 +225,15 @@ fun NexoraApp() {
             val outbox = JSONArray(prefs.getString("outbox", "[]"))
             queuedMessages = (0 until outbox.length()).map { outbox.optString(it) }
         }
+        preferencesLoaded = true
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages, lanPort, peerIp, peerPort) {
+    LaunchedEffect(conversations, displayName, username, bio, accentIndex, notifications, sounds, vibration, privateProfile, avatarUri, queuedMessages, lanPort, peerIp, peerPort, preferencesLoaded) {
+        if (!preferencesLoaded) return@LaunchedEffect
         val chats = JSONArray()
         conversations.forEach { chat -> chats.put(JSONObject().put("title", chat.title).put("preview", chat.preview).put("time", chat.time).put("kind", chat.kind.name).put("favorite", chat.favorite)) }
         val outbox = JSONArray(); queuedMessages.forEach { outbox.put(it) }
