@@ -36,7 +36,7 @@ import androidx.compose.ui.window.application
 
 private val NexoraBg = Color(0xFF080B16)
 private val NexoraPanel = Color(0xFF141A2A)
-private val NexoraPurple = Color(0xFF8155FF)
+private val NexoraPurple = Color(0xFFC6FF3D)
 private val NexoraMuted = Color(0xFF929BB0)
 
 fun main() = application {
@@ -68,7 +68,7 @@ fun main() = application {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("NEXORA", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", color = NexoraMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                            Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ  ·  VERSION 0.5.1", color = NexoraMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
                         }
                         Text(
                             if (running) "● ONLINE" else "● OFFLINE",
