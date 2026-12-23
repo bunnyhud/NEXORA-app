@@ -43,6 +43,18 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   assert.equal(configAfter.features.premium, false);
   assert.equal(configAfter.features.verifiedBadge, true);
   assert.equal(configAfter.payment.phone, "+7 900 000-00-00");
+  const giftCatalogSaved = await fetch(base + "/v1/admin/config", {
+    method: "PUT", headers: adminHeaders,
+    body: JSON.stringify({ gifts: [{ id: "star", title: "Звезда", emoji: "⭐", priceStars: 15, enabled: true }] })
+  });
+  assert.equal(giftCatalogSaved.status, 200);
+  const updatedGift = (await (await fetch(base + "/v1/public/config")).json()).gifts[0];
+  assert.equal(updatedGift.priceStars, 15);
+  const invalidGift = await fetch(base + "/v1/admin/config", {
+    method: "PUT", headers: adminHeaders,
+    body: JSON.stringify({ gifts: [{ id: "star", title: "Звезда", emoji: "⭐", priceStars: -1, enabled: true }] })
+  });
+  assert.equal(invalidGift.status, 400);
   const invalidFeature = await fetch(base + "/v1/admin/config", {
     method: "PUT", headers: adminHeaders, body: JSON.stringify({ features: { executeArbitraryCode: true } })
   });
