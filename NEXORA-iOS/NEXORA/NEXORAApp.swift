@@ -12,7 +12,7 @@ struct ChatItem: Identifiable {
 struct RootView: View {
     @State private var tab = 0
     @State private var selected: ChatItem?
-    @State private var accent = Color(red: 0.44, green: 0.23, blue: 1)
+    @State private var accent = Color(red: 0.776, green: 1.0, blue: 0.239)
     private let items = [
         ChatItem(name: "Алексей", message: "Скину тебе файлы чуть позже", time: "12:30", symbol: "A", tint: .green, unread: 2),
         ChatItem(name: "Дизайн-команда", message: "Мария: новый макет готов", time: "11:48", symbol: "✦", tint: .cyan, unread: 5),
@@ -21,7 +21,7 @@ struct RootView: View {
     ]
     var body: some View {
         ZStack {
-            Color(red: 0.027, green: 0.039, blue: 0.078).ignoresSafeArea()
+            Color(red: 0.051, green: 0.059, blue: 0.071).ignoresSafeArea()
             if let chat = selected { ConversationView(chat: chat, accent: accent) { selected = nil } }
             else {
                 VStack(spacing: 20) {
@@ -40,10 +40,10 @@ struct RootView: View {
     private func nav(_ icon: String, _ title: String, _ index: Int) -> some View { Button { tab = index } label: { VStack(spacing: 5) { Image(systemName: icon); Text(title).font(.system(size: 10, weight: .medium)) }.foregroundStyle(tab == index ? accent : .white.opacity(0.5)).frame(maxWidth: .infinity) } }
 }
 
-private let Panel = Color(red: 0.07, green: 0.09, blue: 0.15)
+private let Panel = Color(red: 0.09, green: 0.105, blue: 0.125)
 struct ChatRow: View {
     let item: ChatItem
-    var body: some View { HStack(spacing: 12) { Circle().fill(LinearGradient(colors: [item.tint, item.tint.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 48, height: 48).overlay { Text(item.symbol).font(.headline.bold()) }; VStack(alignment: .leading, spacing: 5) { Text(item.name).font(.system(size: 15, weight: .semibold)); Text(item.message).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1) }; Spacer(); VStack(alignment: .trailing, spacing: 6) { Text(item.time).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)); if item.unread > 0 { Text("\(item.unread)").font(.system(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3).background(.purple, in: Capsule()) } } }.padding(14).background(Panel, in: RoundedRectangle(cornerRadius: 19)) }
+    var body: some View { HStack(spacing: 12) { Circle().fill(LinearGradient(colors: [item.tint, item.tint.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 48, height: 48).overlay { Text(item.symbol).font(.headline.bold()) }; VStack(alignment: .leading, spacing: 5) { Text(item.name).font(.system(size: 15, weight: .semibold)); Text(item.message).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1) }; Spacer(); VStack(alignment: .trailing, spacing: 6) { Text(item.time).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)); if item.unread > 0 { Text("\(item.unread)").font(.system(size: 10, weight: .bold)).padding(.horizontal, 7).padding(.vertical, 3).background(Color(red: 0.776, green: 1.0, blue: 0.239), in: Capsule()) } } }.padding(14).background(Panel, in: RoundedRectangle(cornerRadius: 19)) }
 }
 struct ConversationView: View {
     let chat: ChatItem; let accent: Color; let back: () -> Void
