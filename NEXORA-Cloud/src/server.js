@@ -146,6 +146,11 @@ const server = http.createServer(async (req, res) => {
       const rows = db.prepare("SELECT key, value FROM app_config").all();
       return Object.fromEntries(rows.map(row => [row.key, JSON.parse(row.value)]));
     };
+    const badgeMatch = /^\\/v1\\/public\\/badges\\/([A-Za-z0-9_.@-]{3,80})$/.exec(url.pathname);
+    if (req.method === "GET" && badgeMatch) {
+      const tester = db.prepare("SELECT verified FROM beta_testers WHERE user_id = ?").get(badgeMatch[1]);
+      return json(res, 200, { betaTester: !!tester, verified: !!tester && tester.verified === 1 });
+    }
     if (req.method === "GET" && url.pathname === "/v1/public/config") {
       const config = readConfig();
       return json(res, 200, {
@@ -181,7 +186,8 @@ const server = http.createServer(async (req, res) => {
         if (body.paymentPhone !== undefined && (typeof body.paymentPhone !== "string" || body.paymentPhone.length > 40 || !/^[+0-9 ()-]*$/.test(body.paymentPhone))) return json(res, 400, { error: "invalid_payment_phone" });
         if (body.gifts !== undefined && (!Array.isArray(body.gifts) || body.gifts.length > 30 ||
             body.gifts.some(g => !g || typeof g.id !== "string" || !/^[a-z0-9_-]{1,32}$/.test(g.id) ||
-              typeof g.title !== "string" || !g.title.trim() || g.title.length > 40 || typeof g.emoji !== "string" || g.emoji.length > 8 || typeof g.enabled !== "boolean"))) {
+              typeof g.title !== "string" || !g.title.trim() || g.title.length > 40 || typeof g.emoji !== "string" || g.emoji.length > 8 || typeof g.enabled !== "boolean") ||
+            new Set(body.gifts.map(g => g.id)).size !== body.gifts.length)) {
           return json(res, 400, { error: "invalid_gifts" });
         }
         const now = Date.now();
