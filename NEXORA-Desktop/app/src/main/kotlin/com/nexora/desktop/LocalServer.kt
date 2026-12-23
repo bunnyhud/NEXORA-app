@@ -15,17 +15,14 @@ import java.util.concurrent.atomic.AtomicInteger
 class LocalServer : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val clients = AtomicInteger(0)
-    private val startedAt = AtomicInteger(0)
-    private val workers = Executors.newCachedThreadPool { task ->
-        Thread(task, "nexora-client").apply { isDaemon = true }
-    }
+    private var workers = newClientExecutor()
     @Volatile private var socket: ServerSocket? = null
     @Volatile private var acceptThread: Thread? = null
     @Volatile private var startInstant: Instant? = null
 
     @Synchronized
     fun start(requestedPort: Int): Int {
-        require(requestedPort in 1024..65535) { "Порт должен быть от 1024 до 65535" }
+        require(requestedPort in 0..65535) { "Порт должен быть от 0 до 65535" }
         check(!running.get()) { "Сервер уже запущен" }
 
         // If the preferred port is occupied, let the OS choose an available ephemeral port.
@@ -35,6 +32,7 @@ class LocalServer : AutoCloseable {
             ServerSocket(0, 32, InetAddress.getByName("0.0.0.0"))
         }
         socket = bound
+        if (workers.isShutdown) workers = newClientExecutor()
         startInstant = Instant.now()
         running.set(true)
         acceptThread = Thread({ acceptLoop(bound) }, "nexora-accept").apply {
@@ -48,7 +46,7 @@ class LocalServer : AutoCloseable {
         while (running.get() && !server.isClosed) {
             try {
                 val peer = server.accept()
-                workers.execute { handle(peer) }
+                try { workers.execute { handle(peer) } } catch (e: java.util.concurrent.RejectedExecutionException) { peer.close() }
             } catch (e: java.net.SocketException) {
                 if (running.get()) System.err.println("NEXORA accept socket error: ${e.message}")
                 break
@@ -64,14 +62,15 @@ class LocalServer : AutoCloseable {
             peer.use { client ->
                 client.soTimeout = 3_000
                 val input = client.getInputStream().bufferedReader(Charsets.US_ASCII)
-                val requestLine = input.readLine()?.take(2_048).orEmpty()
-                // Bound header parsing to avoid an untrusted peer keeping a worker forever.
+                val requestLine = readBoundedLine(input, 2_048).orEmpty()
+                // Bound total header bytes and each line to limit untrusted peer resource use.
                 var headerBytes = requestLine.length
                 while (headerBytes < 8_192) {
-                    val line = input.readLine() ?: break
+                    val line = readBoundedLine(input, 2_048) ?: break
                     if (line.isEmpty()) break
                     headerBytes += line.length
                 }
+                require(headerBytes <= 8_192) { "HTTP headers too large" }
                 val isHealth = requestLine.startsWith("GET /health ")
                 val uptime = startInstant?.let { java.time.Duration.between(it, Instant.now()).seconds } ?: 0
                 val body = if (isHealth) {
@@ -92,6 +91,21 @@ class LocalServer : AutoCloseable {
         } finally {
             clients.decrementAndGet()
         }
+    }
+
+    private fun readBoundedLine(reader: java.io.BufferedReader, limit: Int): String? {
+        val result = StringBuilder()
+        while (true) {
+            val next = reader.read()
+            if (next == -1) return if (result.isEmpty()) null else result.toString()
+            if (next == 10) return result.toString().removeSuffix("\r")
+            if (result.length >= limit) throw java.io.IOException("HTTP line too long")
+            result.append(next.toChar())
+        }
+    }
+
+    private fun newClientExecutor() = Executors.newCachedThreadPool { task ->
+        Thread(task, "nexora-client").apply { isDaemon = true }
     }
 
     override fun close() {
