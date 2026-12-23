@@ -243,32 +243,13 @@ fun NexoraApp() {
                         Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
                         Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
                     }
-                    IconButton(onClick = { page = "Профиль" }) { Icon(Icons.Default.AccountCircle, "Профиль", tint = Color.White, modifier = Modifier.size(29.dp)) }
+                    IconButton(onClick = { page = "Профиль" }) {
+                        Image(painter = painterResource(id = R.drawable.nexora_profile_avatar), contentDescription = "Профиль NEXORA", modifier = Modifier.size(34.dp))
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 when (page) {
                     "Сообщения" -> {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(Brush.linearGradient(listOf(Color(0xFF21134D), Color(0xFF101A3A), Color(0xFF102B48))), RoundedCornerShape(24.dp))
-                                .border(1.dp, Purple.copy(alpha = .45f), RoundedCornerShape(24.dp))
-                                .padding(13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.nexora_brand_purple),
-                                contentDescription = "Фирменная фиолетовая эмблема NEXORA",
-                                modifier = Modifier.size(92.dp).background(Color(0xFF0A1025), RoundedCornerShape(19.dp))
-                            )
-                            Spacer(Modifier.width(13.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("NEXORA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-                                Text("MESSENGER", color = Color(0xFFD4B7FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.2.sp)
-                                Spacer(Modifier.height(5.dp))
-                                Text("Общайся без границ", color = Muted, fontSize = 11.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
                         Text("Сообщения", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
@@ -412,7 +393,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.2") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.3") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -593,7 +574,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.4.2 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.4.3 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
