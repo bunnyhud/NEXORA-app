@@ -1,0 +1,31 @@
+name: NEXORA Cloud Relay
+on:
+  push:
+    branches:
+      - cloud/**
+    paths:
+      - 'NEXORA-Cloud/**'
+      - '.github/workflows/cloud.yml'
+  pull_request:
+    paths:
+      - 'NEXORA-Cloud/**'
+      - '.github/workflows/cloud.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: NEXORA-Cloud/package.json
+      - name: Install dependencies
+        working-directory: NEXORA-Cloud
+        run: npm install
+      - name: Run relay integration tests
+        working-directory: NEXORA-Cloud
+        run: npm test
+      - name: Build container
+        run: docker build -t nexora-cloud-relay:ci NEXORA-Cloud
