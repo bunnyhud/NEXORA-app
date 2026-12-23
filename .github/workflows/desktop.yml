@@ -6,6 +6,7 @@ on:
       - 'desktop/**'
     paths:
       - 'NEXORA-Desktop/**'
+      - 'NEXORA-iOS/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
@@ -46,4 +47,41 @@ jobs:
           path: |
             NEXORA-Desktop/app/build/compose/binaries/main/**
             NEXORA-Desktop/app/build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+
+  ios:
+    name: iOS IPA build (unsigned)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: NEXORA-iOS
+        run: xcodegen generate
+      - name: Build iOS app (unsigned)
+        working-directory: NEXORA-iOS
+        run: |
+          xcodebuild \
+            -project NEXORA.xcodeproj \
+            -scheme NEXORA \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned IPA
+        working-directory: NEXORA-iOS
+        run: |
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/NEXORA.app build/Payload/NEXORA.app
+          cd build
+          /usr/bin/zip -r NEXORA-iOS-unsigned.ipa Payload
+      - name: Upload iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-iOS-unsigned-IPA
+          path: NEXORA-iOS/build/NEXORA-iOS-unsigned.ipa
           if-no-files-found: error
