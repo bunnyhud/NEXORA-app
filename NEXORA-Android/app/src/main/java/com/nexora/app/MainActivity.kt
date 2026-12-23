@@ -466,9 +466,14 @@ fun NexoraApp() {
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(queuedMessages.filter { it.startsWith((openedConversation?.title ?: "") + "|~|") }) { item ->
                                         val body = item.substringAfter("|~|")
-                                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                                            Box(Modifier.background(accent.copy(alpha = .22f), RoundedCornerShape(16.dp)).padding(12.dp)) { Text(body, color = Color.White) }
-                                            Text("Сохранено на устройстве · не отправлено", color = Muted, fontSize = 10.sp)
+                                        val incoming = item.startsWith(phoneNumber + "|~|")
+                                        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (incoming) Alignment.Start else Alignment.End) {
+                                            Box(
+                                                Modifier.background(if (incoming) Panel else accent.copy(alpha = .20f), RoundedCornerShape(17.dp))
+                                                    .border(1.dp, if (incoming) Color.White.copy(alpha = .06f) else accent.copy(alpha = .18f), RoundedCornerShape(17.dp))
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            ) { Text(body, color = Color.White, fontSize = 14.sp) }
+                                            Text(if (incoming) "Получено через LAN" else "Исходящее · локальная копия", color = Muted, fontSize = 10.sp)
                                         }
                                     }
                                 }
@@ -502,7 +507,7 @@ fun NexoraApp() {
                                     }
                                 }, enabled = messageDraft.isNotBlank()) { Icon(Icons.Default.Send, "В очередь", tint = accent) }
                             }
-                            Text("Это локальная история на данном устройстве. Сообщения пока не доставляются другим пользователям.", color = Muted, fontSize = 10.sp)
+                            Text(if (lanRunning) "LAN-сервер активен. Входящие сообщения проверяются автоматически; доставка зависит от подключения собеседника." else "Локальная история сохранена на устройстве. Для обмена включи LAN-сервер на обоих телефонах.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                         }
                     }
                     "Контакты" -> {
@@ -573,7 +578,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.5.0") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.5.1") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -765,7 +770,7 @@ private fun SettingsPage(
         OutlinedTextField(peerPort, onPeerPort, label = { Text("Порт") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
         Button(onClick = { onConnectPeer(peerIp, peerPort) }, enabled = peerIp.isNotBlank() && peerPort.toIntOrNull() != null, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Проверить подключение") }
         Text(peerStatus, color = Muted, fontSize = 12.sp)
-        Text("Оба телефона должны быть в одной Wi‑Fi сети. Сейчас доступна проверка локального соединения; групповой обмен сообщениями и ограничение 10 участников будут следующим этапом.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        Text("Для личного обмена оба телефона должны быть в одной Wi‑Fi сети: получатель запускает сервер, отправитель указывает его IP и добавляет контакт по номеру телефона. Очередь LAN пока работает в памяти и очищается при остановке приложения.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
         Spacer(Modifier.height(14.dp))
         SettingsHeading("ВНЕШНИЙ ВИД")
         Text("Акцентный цвет", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -794,7 +799,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.5.0 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.5.1 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -811,7 +816,7 @@ private fun OverviewPage(accent: Color, displayName: String, chatCount: Int, que
         }
         Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF202A30), Color(0xFF111719))), RoundedCornerShape(24.dp)).border(1.dp, accent.copy(alpha = .35f), RoundedCornerShape(24.dp)).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("NEXORA 0.5.0", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                Text("NEXORA 0.5.1", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 Text("Общение без границ.", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 25.sp)
                 Text("Новый центр управления чатами, контактами и настройками.", color = Color(0xFFB8C2C8), fontSize = 12.sp, lineHeight = 17.sp)
                 Button(onClick = onMessages, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Открыть сообщения", color = Color(0xFF10140A), fontWeight = FontWeight.Bold) }
@@ -924,6 +929,7 @@ private object LocalNexoraServer {
     @Volatile private var worker: Thread? = null
     private val peers = java.util.concurrent.ConcurrentHashMap<String, LanPeer>()
     private val inbox = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentLinkedQueue<JSONObject>>()
+    private const val MAX_PENDING_PER_PHONE = 500
 
     fun getPeers(): List<LanPeer> {
         val cutoff = System.currentTimeMillis() - 90_000L
@@ -974,8 +980,9 @@ private object LocalNexoraServer {
                                     if (to.isBlank() || message.isBlank()) {
                                         body = JSONObject().put("error", "invalid_message").toString(); status = "400 Bad Request"
                                     } else {
-                                        inbox.computeIfAbsent(to) { java.util.concurrent.ConcurrentLinkedQueue() }
-                                            .add(JSONObject().put("from", from).put("text", message).put("receivedAt", System.currentTimeMillis()))
+                                        val recipientQueue = inbox.computeIfAbsent(to) { java.util.concurrent.ConcurrentLinkedQueue() }
+                                        while (recipientQueue.size >= MAX_PENDING_PER_PHONE) recipientQueue.poll()
+                                        recipientQueue.add(JSONObject().put("from", from).put("text", message).put("receivedAt", System.currentTimeMillis()))
                                         body = JSONObject().put("accepted", true).toString(); status = "200 OK"
                                     }
                                 }
