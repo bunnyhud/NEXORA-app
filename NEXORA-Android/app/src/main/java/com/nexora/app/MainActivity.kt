@@ -150,7 +150,7 @@ private data class Conversation(val title: String, val preview: String, val time
 
 @Composable
 fun NexoraApp() {
-    var page by rememberSaveable { mutableStateOf("Сообщения") }
+    var page by rememberSaveable { mutableStateOf("Обзор") }
     var openedConversation by remember { mutableStateOf<Conversation?>(null) }
     var filter by rememberSaveable { mutableStateOf("Все") }
     var search by rememberSaveable { mutableStateOf("") }
@@ -324,6 +324,7 @@ fun NexoraApp() {
                     windowInsets = WindowInsets.navigationBars
                 ) {
                     listOf(
+                        "Обзор" to Icons.Default.Dashboard,
                         "Сообщения" to Icons.Default.ChatBubble,
                         "Контакты" to Icons.Default.People,
                         "Настройки" to Icons.Default.Settings,
@@ -340,7 +341,7 @@ fun NexoraApp() {
                 }
             },
             floatingActionButton = {
-                if (page == "Сообщения") FloatingActionButton(
+                if (page == "Сообщения" || page == "Обзор") FloatingActionButton(
                     onClick = { createKind = ChatKind.GROUP; newTitle = ""; createDialog = true },
                     containerColor = accent, contentColor = Color(0xFF11150A), shape = CircleShape
                 ) { Icon(Icons.Default.Add, "Создать") }
@@ -349,8 +350,8 @@ fun NexoraApp() {
             Column(Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (page != "Сообщения") {
-                        IconButton(onClick = { page = "Сообщения" }) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+                    if (page != "Обзор") {
+                        IconButton(onClick = { page = "Обзор" }) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
                     }
                     Column(Modifier.weight(1f)) {
                         Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = 1.4.sp)
@@ -373,6 +374,7 @@ fun NexoraApp() {
                 }
                 Spacer(Modifier.height(16.dp))
                 when (page) {
+                    "Обзор" -> OverviewPage(accent, displayName, conversations.size, queuedMessages.size, lanRunning, { page = "Сообщения" }, { page = "Контакты" }, { page = "Настройки" }, { page = "Профиль" })
                     "Сообщения" -> {
                         Text("Сообщения", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Spacer(Modifier.height(12.dp))
@@ -517,7 +519,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.4") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.5.0") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -715,13 +717,63 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.4.7 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.5.0 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
     }
 }
 
+@Composable
+private fun OverviewPage(accent: Color, displayName: String, chatCount: Int, queuedCount: Int, lanRunning: Boolean, onMessages: () -> Unit, onContacts: () -> Unit, onSettings: () -> Unit, onProfile: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("ТВОЁ ПРОСТРАНСТВО", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Text("С возвращением, $displayName", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+            Text("Всё важное для общения — в одном месте.", color = Muted, fontSize = 13.sp)
+        }
+        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF202A30), Color(0xFF111719))), RoundedCornerShape(24.dp)).border(1.dp, accent.copy(alpha = .35f), RoundedCornerShape(24.dp)).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("NEXORA 0.5.0", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                Text("Общение без границ.", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 25.sp)
+                Text("Новый центр управления чатами, контактами и настройками.", color = Color(0xFFB8C2C8), fontSize = 12.sp, lineHeight = 17.sp)
+                Button(onClick = onMessages, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Открыть сообщения", color = Color(0xFF10140A), fontWeight = FontWeight.Bold) }
+            }
+            Box(Modifier.size(66.dp).background(accent.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.Forum, null, tint = accent, modifier = Modifier.size(34.dp)) }
+        }
+        Text("ТВОЯ АКТИВНОСТЬ", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            OverviewStat("Чаты", chatCount.toString(), Icons.Default.ChatBubble, accent, Modifier.weight(1f))
+            OverviewStat("В очереди", queuedCount.toString(), Icons.Default.Schedule, accent, Modifier.weight(1f))
+            OverviewStat("Сеть", if (lanRunning) "ON" else "OFF", Icons.Default.Wifi, accent, Modifier.weight(1f))
+        }
+        Text("БЫСТРЫЙ ДОСТУП", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        OverviewAction(Icons.Default.Chat, "Сообщения", "Личные чаты, группы и каналы", accent, onMessages)
+        OverviewAction(Icons.Default.People, "Контакты", "Управление контактами", accent, onContacts)
+        OverviewAction(Icons.Default.Person, "Мой профиль", "Аватар, имя и описание", accent, onProfile)
+        OverviewAction(Icons.Default.Tune, "Настройки", "Внешний вид, приватность и LAN", accent, onSettings)
+        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Info, null, tint = accent); Spacer(Modifier.width(10.dp))
+            Column { Text("Локальный режим", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp); Text("История и очередь хранятся на этом устройстве. Серверная доставка пока не подключена.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp) }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun OverviewStat(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, accent: Color, modifier: Modifier = Modifier) {
+    Column(modifier.background(Panel, RoundedCornerShape(17.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Icon(icon, null, tint = accent, modifier = Modifier.size(17.dp)); Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black); Text(label, color = Muted, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun OverviewAction(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).background(accent.copy(alpha = .13f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = accent) }
+        Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Muted, fontSize = 11.sp) }; Icon(Icons.Default.ChevronRight, null, tint = Muted)
+    }
+}
 @Composable
 private fun SettingsHeading(value: String) {
     Text(value, color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
