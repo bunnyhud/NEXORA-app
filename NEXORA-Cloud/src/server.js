@@ -146,7 +146,7 @@ const server = http.createServer(async (req, res) => {
       const rows = db.prepare("SELECT key, value FROM app_config").all();
       return Object.fromEntries(rows.map(row => [row.key, JSON.parse(row.value)]));
     };
-    const badgeMatch = /^\\/v1\\/public\\/badges\\/([A-Za-z0-9_.@-]{3,80})$/.exec(url.pathname);
+    const badgeMatch = /^\/v1\/public\/badges\/([A-Za-z0-9_.@-]{3,80})$/.exec(url.pathname);
     if (req.method === "GET" && badgeMatch) {
       const tester = db.prepare("SELECT verified FROM beta_testers WHERE user_id = ?").get(badgeMatch[1]);
       return json(res, 200, { betaTester: !!tester, verified: !!tester && tester.verified === 1 });
