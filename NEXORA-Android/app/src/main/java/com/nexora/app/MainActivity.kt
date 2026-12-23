@@ -76,11 +76,11 @@ private fun postNexoraJson(baseUrl: String, route: String, payload: JSONObject):
     }
 }
 
-private val Bg = Color(0xFF080B16)
-private val Panel = Color(0xFF141A2A)
-private val Muted = Color(0xFF929BB0)
-private val Purple = Color(0xFF8155FF)
-private val Cyan = Color(0xFF22C5F5)
+private val Bg = Color(0xFF0D0F12)
+private val Panel = Color(0xFF171B20)
+private val Muted = Color(0xFF929AA3)
+private val Purple = Color(0xFFC6FF3D)
+private val Cyan = Color(0xFF9BE7B0)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -313,7 +313,7 @@ fun NexoraApp() {
             (search.isBlank() || it.title.contains(search, true) || it.preview.contains(search, true))
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Bg, surface = Panel)) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = accent, onPrimary = Color(0xFF11150A), background = Bg, surface = Panel, onSurface = Color(0xFFF3F5F2))) {
         Scaffold(
             containerColor = Bg,
             bottomBar = {
@@ -342,7 +342,7 @@ fun NexoraApp() {
             floatingActionButton = {
                 if (page == "Сообщения") FloatingActionButton(
                     onClick = { createKind = ChatKind.GROUP; newTitle = ""; createDialog = true },
-                    containerColor = accent, contentColor = Color.White, shape = CircleShape
+                    containerColor = accent, contentColor = Color(0xFF11150A), shape = CircleShape
                 ) { Icon(Icons.Default.Add, "Создать") }
             }
         ) { innerPadding ->
@@ -353,8 +353,8 @@ fun NexoraApp() {
                         IconButton(onClick = { page = "Сообщения" }) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White)
-                        Text("ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 9.sp, letterSpacing = 2.5.sp, color = Muted)
+                        Text("NEXORA", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = 1.4.sp)
+                        Text("MESSENGER  ·  ОБЩАЙСЯ БЕЗ ГРАНИЦ", fontSize = 8.sp, letterSpacing = 1.4.sp, color = Muted)
                     }
                     Surface(
                         onClick = { page = "Настройки" },
@@ -715,7 +715,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.4.4 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.4.7 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -767,8 +767,8 @@ private fun CreateOption(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 
 @Composable
 private fun ConversationRow(chat: Conversation, accent: Color, onOpen: () -> Unit, onFavorite: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable(onClick = onOpen).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(accent, Cyan)), CircleShape), contentAlignment = Alignment.Center) {
+    Row(Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = .055f), RoundedCornerShape(20.dp)).background(Panel, RoundedCornerShape(20.dp)).clickable(onClick = onOpen).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(accent, Cyan)), RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
             Icon(when (chat.kind) {
                 ChatKind.PERSONAL -> Icons.Default.Person
                 ChatKind.GROUP -> Icons.Default.Groups
