@@ -306,6 +306,16 @@ const server = http.createServer(async (req, res) => {
           .run(codeHash, now + expiresInHours * 60 * 60 * 1000, maxUses, now);
         return json(res, 201, { code, expiresAt: now + expiresInHours * 60 * 60 * 1000, maxUses });
       }
+      if (req.method === "DELETE" && url.pathname === "/v1/admin/pairing-codes") {
+        const body = await readJson(req);
+        if (typeof body?.code !== "string" || body.code.length < 20 || body.code.length > 100) {
+          return json(res, 400, { error: "invalid_pairing_code" });
+        }
+        const codeHash = crypto.createHash("sha256").update(body.code).digest("hex");
+        const result = db.prepare("DELETE FROM pairing_codes WHERE code_hash = ?").run(codeHash);
+        return json(res, result.changes ? 200 : 404,
+          result.changes ? { revoked: true } : { error: "pairing_code_not_found" });
+      }
       if (req.method === "GET" && url.pathname === "/v1/admin/config") {
         const config = readConfig();
         return json(res, 200, {
