@@ -147,6 +147,7 @@ private fun PhoneLoginScreen(
 
 private enum class ChatKind(val title: String) { PERSONAL("Личные"), GROUP("Группы"), CHANNEL("Каналы") }
 private data class Conversation(val title: String, val preview: String, val time: String, val kind: ChatKind, val favorite: Boolean = false)
+private data class LanPeer(val phone: String, val ip: String, val lastSeen: Long)
 
 @Composable
 fun NexoraApp() {
@@ -180,6 +181,7 @@ fun NexoraApp() {
     var lanStatus by rememberSaveable { mutableStateOf("Сервер выключен") }
     var peerStatus by rememberSaveable { mutableStateOf("Не подключено") }
     var lanRunning by remember { mutableStateOf(false) }
+    var lanPeers by remember { mutableStateOf(emptyList<LanPeer>()) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nexora_local", Context.MODE_PRIVATE) }
     var phoneNumber by rememberSaveable { mutableStateOf(prefs.getString("phone_number", "") ?: "") }
@@ -661,7 +663,8 @@ private fun SettingsPage(
     localIp: String, lanPort: String, onLanPort: (String) -> Unit, lanRunning: Boolean, lanStatus: String,
     onStartLan: (String) -> Unit, onStopLan: () -> Unit,
     peerIp: String, onPeerIp: (String) -> Unit, peerPort: String, onPeerPort: (String) -> Unit,
-    peerStatus: String, onConnectPeer: (String, String) -> Unit
+    peerStatus: String, onConnectPeer: (String, String) -> Unit,
+    lanPeers: List<LanPeer>, onRefreshPeers: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text("Настройки", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -679,6 +682,28 @@ private fun SettingsPage(
         Text("$localIp:$lanPort", color = Cyan, fontWeight = FontWeight.Bold)
         OutlinedTextField(lanPort, onLanPort, label = { Text("Порт сервера") }, singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = accent, unfocusedLabelColor = Muted, focusedContainerColor = Bg, unfocusedContainerColor = Bg))
         Text(lanStatus, color = Muted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Подключённые устройства: ${lanPeers.size}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Номера телефонов, зарегистрированные на этом LAN-сервере", color = Muted, fontSize = 10.sp)
+            }
+            TextButton(onClick = onRefreshPeers) { Text("Обновить", color = accent) }
+        }
+        if (lanPeers.isEmpty()) {
+            Text("Пока нет зарегистрированных устройств. Другой телефон должен подключиться к этому IP и нажать «Проверить подключение».", color = Muted, fontSize = 11.sp)
+        } else {
+            lanPeers.forEach { peer ->
+                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.PhoneAndroid, null, tint = accent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(peer.phone, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(peer.ip, color = Muted, fontSize = 11.sp)
+                    }
+                    Text("В сети", color = Cyan, fontSize = 10.sp)
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onStartLan(lanPort) }, enabled = !lanRunning, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Запустить сервер") }
             OutlinedButton(onClick = onStopLan, enabled = lanRunning) { Text("Остановить") }
@@ -845,6 +870,13 @@ private fun ConversationRow(chat: Conversation, accent: Color, onOpen: () -> Uni
 private object LocalNexoraServer {
     @Volatile private var server: ServerSocket? = null
     @Volatile private var worker: Thread? = null
+    private val peers = java.util.concurrent.ConcurrentHashMap<String, LanPeer>()
+
+    fun getPeers(): List<LanPeer> {
+        val cutoff = System.currentTimeMillis() - 90_000L
+        peers.entries.removeAll { it.value.lastSeen < cutoff }
+        return peers.values.sortedBy { it.phone }
+    }
 
     @Synchronized fun start(port: Int) {
         require(port in 1024..65535) { "Порт должен быть от 1024 до 65535" }
@@ -861,10 +893,42 @@ private object LocalNexoraServer {
                             val input = peer.getInputStream().bufferedReader()
                             val request = input.readLine().orEmpty()
                             while (input.readLine()?.isNotEmpty() == true) { }
-                            val body = if (request.startsWith("GET /health")) "{\"app\":\"NEXORA\",\"status\":\"online\"}" else "{\"error\":\"not_found\"}"
-                            val status = if (request.startsWith("GET /health")) "200 OK" else "404 Not Found"
+                            val path = request.substringAfter(" ", "").substringBefore(" ")
+                            val route = path.substringBefore("?")
+                            val query = path.substringAfter("?", "")
+                            val params = query.split("&").mapNotNull { part ->
+                                val pair = part.split("=", limit = 2)
+                                if (pair.size == 2) pair[0] to java.net.URLDecoder.decode(pair[1], "UTF-8") else null
+                            }.toMap()
+                            val body: String
+                            val status: String
+                            when {
+                                route == "/health" && request.startsWith("GET ") -> {
+                                    body = JSONObject().put("app", "NEXORA").put("status", "online").toString()
+                                    status = "200 OK"
+                                }
+                                route == "/register" && request.startsWith("POST ") -> {
+                                    val phone = params["phone"].orEmpty().take(40).ifBlank { "Без номера" }
+                                    val ip = peer.inetAddress.hostAddress ?: "unknown"
+                                    peers[ip] = LanPeer(phone, ip, System.currentTimeMillis())
+                                    body = JSONObject().put("registered", true).put("phone", phone).toString()
+                                    status = "200 OK"
+                                }
+                                route == "/peers" && request.startsWith("GET ") -> {
+                                    val cutoff = System.currentTimeMillis() - 90_000L
+                                    peers.entries.removeAll { it.value.lastSeen < cutoff }
+                                    val array = JSONArray()
+                                    peers.values.forEach { array.put(JSONObject().put("phone", it.phone).put("ip", it.ip).put("lastSeen", it.lastSeen)) }
+                                    body = JSONObject().put("count", peers.size).put("peers", array).toString()
+                                    status = "200 OK"
+                                }
+                                else -> {
+                                    body = JSONObject().put("error", "not_found").toString()
+                                    status = "404 Not Found"
+                                }
+                            }
                             val output = peer.getOutputStream()
-                            output.write("HTTP/1.1 $status\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
+                            output.write("HTTP/1.1 $status\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: \${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body".toByteArray())
                             output.flush()
                         }
                     }
@@ -877,6 +941,7 @@ private object LocalNexoraServer {
         runCatching { server?.close() }
         server = null
         worker = null
+        peers.clear()
     }
 }
 
