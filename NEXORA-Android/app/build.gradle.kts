@@ -12,8 +12,8 @@ android {
         applicationId = "com.nexora.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.4.6"
+        versionCode = 13
+        versionName = "0.4.7"
         buildConfigField("String", "NEXORA_FIREBASE_APP_ID", "\"${project.findProperty("NEXORA_FIREBASE_APP_ID") ?: ""}\"")
         buildConfigField("String", "NEXORA_FIREBASE_API_KEY", "\"${project.findProperty("NEXORA_FIREBASE_API_KEY") ?: ""}\"")
         buildConfigField("String", "NEXORA_FIREBASE_PROJECT_ID", "\"${project.findProperty("NEXORA_FIREBASE_PROJECT_ID") ?: ""}\"")
