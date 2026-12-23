@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
+import { initializeApp, cert, getApps } from "firebase-admin/app";
+import { getMessaging } from "firebase-admin/messaging";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = process.env.NEXORA_DB_PATH || path.join(here, "..", "data", "nexora.sqlite");
@@ -60,9 +62,43 @@ db.exec(`
     premium_until INTEGER,
     updated_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS auth_push_devices (
+    phone_hash TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    push_token TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(phone_hash, device_id)
+  );
+  CREATE TABLE IF NOT EXISTS login_codes (
+    id TEXT PRIMARY KEY,
+    phone_hash TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    consumed_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_login_codes_phone ON login_codes(phone_hash, created_at);
 `);
 
+const firebaseCredentialJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "";
+let firebaseMessaging = null;
+if (firebaseCredentialJson) {
+  const serviceAccount = JSON.parse(firebaseCredentialJson);
+  serviceAccount.private_key = serviceAccount.private_key?.replace(/\\n/g, "\n");
+  const app = getApps()[0] || initializeApp({ credential: cert(serviceAccount) });
+  firebaseMessaging = getMessaging(app);
+}
+const otpPepper = process.env.NEXORA_OTP_PEPPER || process.env.NEXORA_ADMIN_TOKEN || "";
 const statements = {
+  pushDevice: db.prepare("INSERT INTO auth_push_devices(phone_hash, device_id, push_token, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(phone_hash, device_id) DO UPDATE SET push_token=excluded.push_token, updated_at=excluded.updated_at"),
+  findPushDevice: db.prepare("SELECT push_token AS pushToken FROM auth_push_devices WHERE phone_hash = ? AND device_id = ?"),
+  recentOtp: db.prepare("SELECT COUNT(*) AS count FROM login_codes WHERE phone_hash = ? AND created_at > ?"),
+  insertOtp: db.prepare("INSERT INTO login_codes(id, phone_hash, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, ?, 0, ?)"),
+  findOtp: db.prepare("SELECT id, code_hash AS codeHash, expires_at AS expiresAt, attempts, consumed_at AS consumedAt FROM login_codes WHERE id = ? AND phone_hash = ?"),
+  failOtp: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL"),
+  consumeOtp: db.prepare("UPDATE login_codes SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < 5"),
+  deleteOtp: db.prepare("DELETE FROM login_codes WHERE id = ?"),
   device: db.prepare("SELECT id FROM devices WHERE id = ? AND token_hash = ?"),
   insertDevice: db.prepare("INSERT INTO devices(id, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?)"),
   touchDevice: db.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?"),
@@ -124,6 +160,73 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/health") {
       statements.cleanup.run(Date.now());
       return json(res, 200, { service: "nexora-cloud-relay", status: "ok", version: "0.1.0", timestamp: Date.now() });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/auth/push-token") {
+      const body = await readJson(req);
+      if (!body || typeof body.phone !== "string" || !/^\\+[1-9]\\d{7,14}$/.test(body.phone) ||
+          !validId(body.deviceId) || typeof body.pushToken !== "string" || body.pushToken.length < 20 || body.pushToken.length > 4096) {
+        return json(res, 400, { error: "invalid_push_registration" });
+      }
+      const phoneHash = crypto.createHash("sha256").update(body.phone).digest("hex");
+      statements.pushDevice.run(phoneHash, body.deviceId, body.pushToken, Date.now());
+      return json(res, 200, { registered: true });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/auth/code/request") {
+      const body = await readJson(req);
+      if (!body || typeof body.phone !== "string" || !/^\\+[1-9]\\d{7,14}$/.test(body.phone) || !validId(body.deviceId)) {
+        return json(res, 400, { error: "invalid_auth_request" });
+      }
+      const phoneHash = crypto.createHash("sha256").update(body.phone).digest("hex");
+      const device = statements.findPushDevice.get(phoneHash, body.deviceId);
+      if (!device) return json(res, 409, { error: "push_device_not_registered" });
+      const now = Date.now();
+      if (statements.recentOtp.get(phoneHash, now - 60 * 60 * 1000).count >= 3 ||
+          db.prepare("SELECT COUNT(*) AS count FROM login_codes WHERE phone_hash = ? AND created_at > ?").get(phoneHash, now - 60_000).count > 0) {
+        return json(res, 429, { error: "otp_rate_limited" });
+      }
+      if (!otpPepper || otpPepper.length < 32) return json(res, 503, { error: "otp_service_not_configured" });
+      if (!firebaseMessaging && process.env.NEXORA_TEST_PUSH_MODE !== "1") return json(res, 503, { error: "push_delivery_not_configured" });
+      const challengeId = crypto.randomBytes(24).toString("base64url");
+      const code = process.env.NEXORA_TEST_PUSH_MODE === "1" && process.env.NEXORA_TEST_OTP_CODE
+        ? process.env.NEXORA_TEST_OTP_CODE
+        : String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+      const codeHash = crypto.createHmac("sha256", otpPepper).update(body.phone + ":" + challengeId + ":" + code).digest("hex");
+      const expiresAt = now + 30 * 60 * 1000;
+      statements.insertOtp.run(challengeId, phoneHash, codeHash, expiresAt, now);
+      try {
+        if (firebaseMessaging) await firebaseMessaging.send({
+          token: device.pushToken,
+          notification: { title: "NEXORA · Код входа", body: "Код: " + code + ". Действует 30 минут. Никому его не сообщай." },
+          data: { type: "nexora_login_code", code, challengeId, expiresAt: String(expiresAt) },
+          android: { priority: "high", ttl: 30 * 60 * 1000 }
+        });
+      } catch {
+        statements.deleteOtp.run(challengeId);
+        return json(res, 502, { error: "push_delivery_failed" });
+      }
+      return json(res, 202, { accepted: true, challengeId, expiresAt, delivery: "push" });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/auth/code/verify") {
+      const body = await readJson(req);
+      if (!body || typeof body.phone !== "string" || !/^\\+[1-9]\\d{7,14}$/.test(body.phone) ||
+          typeof body.challengeId !== "string" || !/^[A-Za-z0-9_-]{20,80}$/.test(body.challengeId) ||
+          typeof body.code !== "string" || !/^\\d{6}$/.test(body.code)) {
+        return json(res, 400, { error: "invalid_code_request" });
+      }
+      const phoneHash = crypto.createHash("sha256").update(body.phone).digest("hex");
+      const challenge = statements.findOtp.get(body.challengeId, phoneHash);
+      if (!challenge || challenge.consumedAt !== null || challenge.expiresAt <= Date.now() || challenge.attempts >= 5) {
+        return json(res, 401, { error: "code_invalid_or_expired" });
+      }
+      const supplied = crypto.createHmac("sha256", otpPepper).update(body.phone + ":" + body.challengeId + ":" + body.code).digest();
+      const expected = Buffer.from(challenge.codeHash, "hex");
+      if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+        statements.failOtp.run(body.challengeId);
+        return json(res, 401, { error: "code_invalid_or_expired" });
+      }
+      const consumed = statements.consumeOtp.run(Date.now(), body.challengeId, Date.now());
+      if (!consumed.changes) return json(res, 401, { error: "code_invalid_or_expired" });
+      return json(res, 200, { verified: true, phone: body.phone });
     }
     if (req.method === "GET" && url.pathname === "/admin") {
       const html = await readFile(path.join(here, "..", "admin", "index.html"));
