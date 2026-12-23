@@ -4,7 +4,9 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.time.Instant
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -104,9 +106,12 @@ class LocalServer : AutoCloseable {
         }
     }
 
-    private fun newClientExecutor() = Executors.newCachedThreadPool { task ->
-        Thread(task, "nexora-client").apply { isDaemon = true }
-    }
+    // Bound worker threads and queued sockets to protect the desktop host from bursts.
+    private fun newClientExecutor() = ThreadPoolExecutor(
+        4, 16, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(64),
+        { task -> Thread(task, "nexora-client").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
 
     override fun close() {
         running.set(false)
