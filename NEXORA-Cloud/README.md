@@ -51,3 +51,21 @@ For Oracle Cloud Always Free, deploy a VM only within the published Always Free 
 3. WebSocket wake-up channel (polling remains the durable fallback).
 4. Abuse prevention, quotas, metrics and backup/restore.
 5. Client integration for Android and Desktop.
+
+## Admin control panel (beta)
+
+Set a long random secret before starting the server:
+
+```sh
+NEXORA_ADMIN_TOKEN='replace-with-a-long-random-secret' NEXORA_PAYMENT_PHONE='+7...' npm start
+```
+
+Open `/admin` over HTTPS and enter the admin token. The token is held in the page memory only and is not saved to local storage. The panel can edit the server-side feature-flag catalog, gift catalog, manual Sberbank transfer contact and beta-tester verification records.
+
+Protected endpoints:
+- `GET /v1/admin/config`
+- `PUT /v1/admin/config`
+- `PUT /v1/admin/beta-testers`
+- `DELETE /v1/admin/beta-testers/{userId}`
+
+Public clients can read `GET /v1/public/config`. Feature flags are configuration switches; they do not mean every listed client feature is already implemented. Gift sending, premium entitlements, payment verification and profile badge display still require client integration and additional server-side business logic. Manual transfers must be checked by an administrator; never ask users for card PINs, passwords or SMS codes. Do not commit the admin token or payment contact into source control.
