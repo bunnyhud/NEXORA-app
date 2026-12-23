@@ -140,12 +140,12 @@ const server = http.createServer(async (req, res) => {
       privacyControls: true, cloudBackup: false, multiDevice: false
     };
     const defaultGifts = [
-      { id: "star", title: "Звезда", emoji: "⭐", enabled: true },
-      { id: "heart", title: "Сердце", emoji: "💜", enabled: true },
-      { id: "rocket", title: "Ракета", emoji: "🚀", enabled: true },
-      { id: "crown", title: "Корона", emoji: "👑", enabled: true },
-      { id: "diamond", title: "Алмаз", emoji: "💎", enabled: true },
-      { id: "trophy", title: "Кубок", emoji: "🏆", enabled: true }
+      { id: "star", title: "Звезда", emoji: "⭐", priceStars: 10, enabled: true },
+      { id: "heart", title: "Сердце", emoji: "💜", priceStars: 25, enabled: true },
+      { id: "rocket", title: "Ракета", emoji: "🚀", priceStars: 50, enabled: true },
+      { id: "crown", title: "Корона", emoji: "👑", priceStars: 100, enabled: true },
+      { id: "diamond", title: "Алмаз", emoji: "💎", priceStars: 250, enabled: true },
+      { id: "trophy", title: "Кубок", emoji: "🏆", priceStars: 500, enabled: true }
     ];
     const readConfig = () => {
       const rows = db.prepare("SELECT key, value FROM app_config").all();
@@ -198,7 +198,8 @@ const server = http.createServer(async (req, res) => {
         if (body.paymentPhone !== undefined && (typeof body.paymentPhone !== "string" || body.paymentPhone.length > 40 || !/^[+0-9 ()-]*$/.test(body.paymentPhone))) return json(res, 400, { error: "invalid_payment_phone" });
         if (body.gifts !== undefined && (!Array.isArray(body.gifts) || body.gifts.length > 30 ||
             body.gifts.some(g => !g || typeof g.id !== "string" || !/^[a-z0-9_-]{1,32}$/.test(g.id) ||
-              typeof g.title !== "string" || !g.title.trim() || g.title.length > 40 || typeof g.emoji !== "string" || g.emoji.length > 8 || typeof g.enabled !== "boolean") ||
+              typeof g.title !== "string" || !g.title.trim() || g.title.length > 40 || typeof g.emoji !== "string" || g.emoji.length > 8 ||
+              (g.priceStars !== undefined && (!Number.isSafeInteger(g.priceStars) || g.priceStars < 0 || g.priceStars > 1000000)) || typeof g.enabled !== "boolean") ||
             new Set(body.gifts.map(g => g.id)).size !== body.gifts.length)) {
           return json(res, 400, { error: "invalid_gifts" });
         }
