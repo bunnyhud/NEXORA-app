@@ -4,7 +4,7 @@ Initial desktop application foundation built with Kotlin/JVM and Compose Desktop
 
 ## Supported packaging targets
 
-- Windows: MSI
+- Windows: EXE installer and MSI
 - macOS: DMG
 - Linux: DEB
 
@@ -19,6 +19,6 @@ gradle :app:run
 gradle :app:createDistributable
 ```
 
-The current server exposes only `GET /health`. It is not a messaging protocol and must not
+The current desktop shell has a dark Compose UI and a local health server that exposes only `GET /health`. It is not a messaging protocol and must not
 be exposed to untrusted networks as a production service. LAN discovery, TLS identity,
 message transport, storage and native notifications are tracked in [the desktop roadmap](../docs/DESKTOP-ROADMAP.md).
