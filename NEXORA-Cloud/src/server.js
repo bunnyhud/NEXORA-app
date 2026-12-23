@@ -127,7 +127,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/admin") {
       const html = await readFile(path.join(here, "..", "admin", "index.html"));
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-length": html.length, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-length": Buffer.byteLength(html), "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" });
       return res.end(html);
     }
     const defaultFeatures = {
@@ -192,7 +192,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readJson(req);
         if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "invalid_config" });
         if (body.features !== undefined && (!body.features || typeof body.features !== "object" || Array.isArray(body.features) ||
-            Object.keys(body.features).some(key => !(key in defaultFeatures)) || Object.values(body.features).some(value => typeof value !== "boolean"))) {
+            Object.keys(body.features).some(key => !Object.hasOwn(defaultFeatures, key)) || Object.values(body.features).some(value => typeof value !== "boolean"))) {
           return json(res, 400, { error: "invalid_features" });
         }
         if (body.paymentPhone !== undefined && (typeof body.paymentPhone !== "string" || body.paymentPhone.length > 40 || !/^[+0-9 ()-]*$/.test(body.paymentPhone))) return json(res, 400, { error: "invalid_payment_phone" });
