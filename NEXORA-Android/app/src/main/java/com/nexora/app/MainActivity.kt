@@ -38,12 +38,17 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import org.json.JSONArray
 import org.json.JSONObject
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 
 
 private fun postNexoraJson(baseUrl: String, route: String, payload: JSONObject): JSONObject {
@@ -1200,6 +1205,19 @@ private object LocalNexoraServer {
         worker = null
         peers.clear()
     }
+}
+
+
+private fun decodeQrFromImage(context: Context, uri: android.net.Uri): String {
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+        ?: return "Не удалось открыть изображение."
+    val width = bitmap.width
+    val height = bitmap.height
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    val source = RGBLuminanceSource(width, height, pixels)
+    return runCatching { MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source))).text }
+        .getOrElse { "QR-код не распознан. Выбери чёткое изображение с QR-кодом." }
 }
 
 private fun getLocalIpv4(context: Context): String {
