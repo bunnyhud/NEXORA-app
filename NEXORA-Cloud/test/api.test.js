@@ -216,3 +216,84 @@ test("registered devices and pending messages survive a full server restart", as
   const empty = await fetch(current.base + "/v1/inbox", { headers: receiverHeaders });
   assert.equal((await empty.json()).messages.length, 0);
 });
+
+
+test("optional pairing mode requires a single-use admin-issued code", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "nexora-pairing-"));
+  const child = spawn(process.execPath, ["src/server.js"], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PORT: "0",
+      NEXORA_DB_PATH: path.join(dir, "pairing.sqlite"),
+      NEXORA_REQUIRE_PAIRING: "1",
+      NEXORA_ADMIN_TOKEN: "pairing_test_admin_token_1234567890"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  let errors = "";
+  child.stdout.on("data", chunk => output += chunk.toString());
+  child.stderr.on("data", chunk => errors += chunk.toString());
+  t.after(async () => {
+    child.kill("SIGTERM");
+    await once(child, "exit").catch(() => {});
+    await rm(dir, { recursive: true, force: true });
+  });
+  for (let i = 0; i < 100 && !output.includes("listening on"); i++) {
+    if (child.exitCode !== null) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  const port = Number(output.match(/listening on (\\d+)/)?.[1]);
+  assert.ok(port > 0, `server should start; stderr: ${errors}`);
+  const base = `http://127.0.0.1:${port}`;
+  const adminHeaders = {
+    authorization: "Bearer pairing_test_admin_token_1234567890",
+    "content-type": "application/json"
+  };
+
+  const missingCode = await fetch(base + "/v1/devices/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "pairing_device_01" })
+  });
+  assert.equal(missingCode.status, 403);
+  assert.equal((await missingCode.json()).error, "pairing_code_required");
+
+  const deniedAdmin = await fetch(base + "/v1/admin/pairing-codes", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ maxUses: 1 })
+  });
+  assert.equal(deniedAdmin.status, 401);
+
+  const invalidOptions = await fetch(base + "/v1/admin/pairing-codes", {
+    method: "POST", headers: adminHeaders, body: JSON.stringify({ maxUses: 101 })
+  });
+  assert.equal(invalidOptions.status, 400);
+
+  const issued = await fetch(base + "/v1/admin/pairing-codes", {
+    method: "POST", headers: adminHeaders,
+    body: JSON.stringify({ maxUses: 1, expiresInHours: 24 })
+  });
+  assert.equal(issued.status, 201);
+  const pairing = await issued.json();
+  assert.equal(typeof pairing.code, "string");
+  assert.ok(pairing.code.length >= 20);
+
+  const registered = await fetch(base + "/v1/devices/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "pairing_device_01", pairingCode: pairing.code })
+  });
+  assert.equal(registered.status, 201);
+  assert.equal((await registered.json()).deviceId, "pairing_device_01");
+
+  const replay = await fetch(base + "/v1/devices/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "pairing_device_02", pairingCode: pairing.code })
+  });
+  assert.equal(replay.status, 403);
+  assert.equal((await replay.json()).error, "pairing_code_invalid_or_expired");
+});
