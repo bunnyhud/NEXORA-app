@@ -149,7 +149,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.headersTimeout = 10_000;\nserver.requestTimeout = 30_000;\nserver.keepAliveTimeout = 5_000;\nserver.headersTimeout = 10_000;
+server.headersTimeout = 10_000;
 server.requestTimeout = 30_000;
 server.keepAliveTimeout = 5_000;
 server.listen(port, "0.0.0.0", () => {
