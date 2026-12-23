@@ -12,8 +12,8 @@ android {
         applicationId = "com.nexora.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.5.1"
+        versionCode = 16
+        versionName = "0.6.0"
         buildConfigField("String", "NEXORA_FIREBASE_APP_ID", "\"${project.findProperty("NEXORA_FIREBASE_APP_ID") ?: ""}\"")
         buildConfigField("String", "NEXORA_FIREBASE_API_KEY", "\"${project.findProperty("NEXORA_FIREBASE_API_KEY") ?: ""}\"")
         buildConfigField("String", "NEXORA_FIREBASE_PROJECT_ID", "\"${project.findProperty("NEXORA_FIREBASE_PROJECT_ID") ?: ""}\"")
@@ -44,4 +44,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.zxing:core:3.5.3")
 }
