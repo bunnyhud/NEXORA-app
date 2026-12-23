@@ -6,13 +6,14 @@ A small self-hostable relay for NEXORA. It stores opaque encrypted payloads and 
 
 - HTTP health endpoint.
 - Device registration with a random 256-bit bearer token (returned once).
+- Optional admin-issued, expiring, single-use or limited-use pairing codes for device registration.
 - Authenticated message submission, inbox polling and acknowledgement.
 - SQLite persistence, WAL mode, 30-day message expiry, queue limits and basic per-IP rate limiting.
 - Container image for free-tier or self-hosted deployment.
 
 ## Important security boundary
 
-This is an early relay foundation, **not production-ready identity or end-to-end encryption**. The server treats `ciphertext` as opaque and does not encrypt messages itself. The client must implement authenticated E2E encryption and key verification before real private conversations. Registration is currently open and device IDs are not proof of identity; do not expose this prototype to untrusted public traffic without adding account/pairing authorization, abuse controls and TLS at a trusted reverse proxy.
+This is an early relay foundation, **not production-ready identity or end-to-end encryption**. The server treats `ciphertext` as opaque and does not encrypt messages itself. The client must implement authenticated E2E encryption and key verification before real private conversations. Registration remains open by default for backwards compatibility. Set `NEXORA_REQUIRE_PAIRING=1` to require an admin-issued pairing code; device IDs alone are not proof of identity. Pairing is a bootstrap safeguard, not full account identity or end-to-end encryption. Do not expose this prototype to untrusted public traffic without TLS at a trusted reverse proxy, abuse controls and a complete account/device trust model.
 
 The server requires HTTPS in deployment. Never send bearer tokens over plain public HTTP. Store client tokens in OS secure storage. Do not log request bodies or tokens.
 
@@ -30,7 +31,8 @@ Health: `GET /health`.
 
 ## API
 
-- `POST /v1/devices/register` JSON: `{"deviceId":"stable_device_id"}` -> device ID and one-time bearer token.
+- `POST /v1/devices/register` JSON: `{"deviceId":"stable_device_id"}` -> device ID and one-time bearer token. When pairing mode is enabled, include `"pairingCode":"..."`.
+- With `NEXORA_REQUIRE_PAIRING=1`, an administrator creates codes using `POST /v1/admin/pairing-codes` with `{"maxUses":1,"expiresInHours":24}`. The response contains the secret code once; share it only with the intended user. `maxUses` is 1–100 and expiry is 1–720 hours. Only a SHA-256 hash is stored; each use is consumed atomically.
 - Authenticated requests use `Authorization: Bearer <token>` and `X-Nexora-Device: <deviceId>`.
 - `POST /v1/messages` JSON: `{"id":"unique_message_id","recipientDeviceId":"...","ciphertext":"base64_or_encoded_ciphertext"}`.
 - `GET /v1/inbox?limit=50` returns pending messages.
@@ -46,7 +48,7 @@ For Oracle Cloud Always Free, deploy a VM only within the published Always Free 
 
 ## Roadmap
 
-1. Authenticated account and device pairing.
+1. Full authenticated accounts and device trust layered on the new optional pairing-code bootstrap.
 2. E2E key exchange and device trust.
 3. WebSocket wake-up channel (polling remains the durable fallback).
 4. Abuse prevention, quotas, metrics and backup/restore.
