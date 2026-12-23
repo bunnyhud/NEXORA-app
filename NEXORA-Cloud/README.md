@@ -71,3 +71,18 @@ Protected endpoints:
 - `DELETE /v1/admin/entitlements/{userId}`
 
 Public clients can read `GET /v1/public/config`, `GET /v1/public/badges/{userId}` and `GET /v1/public/entitlements/{userId}`. Feature flags are configuration switches; they do not mean every listed client feature is already implemented. Gift sending, premium feature enforcement in clients and payment verification still require client integration and additional server-side business logic. Premium grants are manual: an administrator should verify a transfer before granting an entitlement. The server stores an expiry timestamp and exposes the current entitlement to clients. Manual transfers must be checked by an administrator; never ask users for card PINs, passwords or SMS codes. Do not commit the admin token or payment contact into source control.
+
+## Push-based first-login verification (30-minute OTP)
+
+The relay supports a push-delivered, single-use login code. Configure these server environment variables before enabling it:
+
+- `NEXORA_OTP_PEPPER`: a random secret of at least 32 characters, used to HMAC OTP values at rest.
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: the Firebase service-account JSON for the Firebase project used by the Android app. Keep it in the host's secret manager; never commit it.
+- Android must be configured for the same Firebase project and must register its FCM token using `POST /v1/auth/push-token` before requesting a code.
+
+Endpoints:
+- `POST /v1/auth/push-token` JSON: `{"phone":"+...","deviceId":"device_12345678","pushToken":"FCM-token"}`
+- `POST /v1/auth/code/request` JSON: `{"phone":"+...","deviceId":"device_12345678"}`
+- `POST /v1/auth/code/verify` JSON: `{"phone":"+...","challengeId":"...","code":"six digits"}`
+
+Codes expire after 30 minutes, are stored only as an HMAC hash, are single-use, and allow at most five verification attempts. Requests are limited to three per phone per hour and one per minute. Push delivery fails closed when Firebase credentials or the OTP pepper are not configured. The first device must register its FCM token before verification; if push is unavailable, a separate verified fallback delivery channel must be added rather than showing the code inside the app.
