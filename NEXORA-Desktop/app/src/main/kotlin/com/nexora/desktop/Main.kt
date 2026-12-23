@@ -109,7 +109,7 @@ fun main() = application {
                             )
                             Row {
                                 Button(
-                                    enabled = !running && port.toIntOrNull() in 1024..65535,
+                                    enabled = !running && (port.toIntOrNull()?.let { it in 1024..65535 } == true),
                                     onClick = {
                                         runCatching { server.start(port.toInt()) }
                                             .onSuccess {
