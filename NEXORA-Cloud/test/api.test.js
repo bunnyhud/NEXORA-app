@@ -10,7 +10,7 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   const dir = await mkdtemp(path.join(os.tmpdir(), "nexora-cloud-"));
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: "0", NEXORA_DB_PATH: path.join(dir, "test.sqlite") },
+    env: { ...process.env, PORT: "0", NEXORA_DB_PATH: path.join(dir, "test.sqlite"), NEXORA_ADMIN_TOKEN: "test_admin_token_12345678901234567890" },
     stdio: ["ignore", "pipe", "pipe"]
   });
   let output = "";
@@ -20,6 +20,39 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
   const port = Number(output.match(/listening on (\d+)/)?.[1]);
   assert.ok(port > 0, "server should start on an ephemeral port");
   const base = `http://127.0.0.1:${port}`;
+  const publicConfig = await fetch(base + "/v1/public/config");
+  assert.equal(publicConfig.status, 200);
+  const publicData = await publicConfig.json();
+  assert.equal(publicData.features.gifts, true);
+  assert.ok(publicData.features.verifiedBadge !== undefined);
+  assert.ok(publicData.gifts.some(gift => gift.id === "star"));
+  const deniedAdmin = await fetch(base + "/v1/admin/config");
+  assert.equal(deniedAdmin.status, 401);
+  const adminHeaders = { authorization: "Bearer test_admin_token_12345678901234567890", "content-type": "application/json" };
+  const adminConfig = await fetch(base + "/v1/admin/config", { headers: adminHeaders });
+  assert.equal(adminConfig.status, 200);
+  const changed = await fetch(base + "/v1/admin/config", {
+    method: "PUT", headers: adminHeaders,
+    body: JSON.stringify({ features: { premium: false, verifiedBadge: true }, paymentPhone: "+7 900 000-00-00" })
+  });
+  assert.equal(changed.status, 200);
+  const configAfter = await (await fetch(base + "/v1/public/config")).json();
+  assert.equal(configAfter.features.premium, false);
+  assert.equal(configAfter.features.verifiedBadge, true);
+  assert.equal(configAfter.payment.phone, "+7 900 000-00-00");
+  const invalidFeature = await fetch(base + "/v1/admin/config", {
+    method: "PUT", headers: adminHeaders, body: JSON.stringify({ features: { executeArbitraryCode: true } })
+  });
+  assert.equal(invalidFeature.status, 400);
+  const testerSaved = await fetch(base + "/v1/admin/beta-testers", {
+    method: "PUT", headers: adminHeaders,
+    body: JSON.stringify({ userId: "beta_brother_01", displayName: "Бета-тестер", verified: true })
+  });
+  assert.equal(testerSaved.status, 200);
+  const testers = await (await fetch(base + "/v1/admin/config", { headers: adminHeaders })).json();
+  assert.equal(testers.betaTesters[0].verified, 1);
+  const testerRemoved = await fetch(base + "/v1/admin/beta-testers/beta_brother_01", { method: "DELETE", headers: adminHeaders });
+  assert.equal(testerRemoved.status, 200);
   const register = async deviceId => {
     const response = await fetch(base + "/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId }) });
     assert.equal(response.status, 201);
