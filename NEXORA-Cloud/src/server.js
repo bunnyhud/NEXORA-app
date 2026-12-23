@@ -13,7 +13,8 @@ if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1024 || maxBodyBytes > 1_0
 if (!Number.isInteger(maxPendingPerDevice) || maxPendingPerDevice < 1 || maxPendingPerDevice > 100_000) throw new Error("MAX_PENDING_PER_DEVICE must be 1..100000");
 const rateWindowMs = 60_000;
 const rateLimit = 60;
-const windows = new Map();\nlet rateSweepCounter = 0;
+const windows = new Map();
+let rateSweepCounter = 0;
 
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be 0..65535");
 if (dbPath !== ":memory:") await import("node:fs/promises").then(fs => fs.mkdir(path.dirname(dbPath), { recursive: true }));
@@ -21,6 +22,8 @@ if (dbPath !== ":memory:") await import("node:fs/promises").then(fs => fs.mkdir(
 const db = new DatabaseSync(dbPath);
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = FULL;
+  PRAGMA busy_timeout = 5000;
   PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY,
@@ -64,6 +67,11 @@ function rateAllowed(ip) {
   if (!item || now - item.start >= rateWindowMs) item = { start: now, count: 0 };
   item.count += 1;
   windows.set(ip, item);
+  // Periodically discard stale addresses so the limiter map cannot grow forever.
+  rateSweepCounter += 1;
+  if (rateSweepCounter % 1024 === 0) {
+    for (const [key, value] of windows) if (now - value.start >= rateWindowMs) windows.delete(key);
+  }
   return item.count <= rateLimit;
 }
 async function readJson(req) {
@@ -141,7 +149,10 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.headersTimeout = 10_000;\nserver.requestTimeout = 30_000;\nserver.keepAliveTimeout = 5_000;\nserver.listen(port, "0.0.0.0", () => {
+server.headersTimeout = 10_000;\nserver.requestTimeout = 30_000;\nserver.keepAliveTimeout = 5_000;\nserver.headersTimeout = 10_000;
+server.requestTimeout = 30_000;
+server.keepAliveTimeout = 5_000;
+server.listen(port, "0.0.0.0", () => {
   const address = server.address();
   console.log(`NEXORA Cloud Relay listening on ${typeof address === "object" ? address.port : port}`);
 });
