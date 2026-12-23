@@ -49,6 +49,9 @@ test("device registration, durable inbox delivery and acknowledgement", async (t
     body: JSON.stringify({ userId: "beta_brother_01", displayName: "Бета-тестер", verified: true })
   });
   assert.equal(testerSaved.status, 200);
+  const publicBadge = await (await fetch(base + "/v1/public/badges/beta_brother_01")).json();
+  assert.equal(publicBadge.betaTester, true);
+  assert.equal(publicBadge.verified, true);
   const testers = await (await fetch(base + "/v1/admin/config", { headers: adminHeaders })).json();
   assert.equal(testers.betaTesters[0].verified, 1);
   const testerRemoved = await fetch(base + "/v1/admin/beta-testers/beta_brother_01", { method: "DELETE", headers: adminHeaders });
