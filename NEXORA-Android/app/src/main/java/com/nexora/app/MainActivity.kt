@@ -473,7 +473,7 @@ fun NexoraApp() {
                                 }
                             }
                             Spacer(Modifier.height(18.dp))
-                            if (queuedMessages.none { it.startsWith((openedConversation?.title ?: "") + "|~|") }) {
+                            if (queuedMessages.none { it.startsWith((openedConversation?.title ?: "") + "|~|") || it.startsWith("IN|" + (openedConversation?.title ?: "") + "|~|") || it.startsWith("OUT|" + (openedConversation?.title ?: "") + "|~|") }) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Напиши первое сообщение", color = Muted) }
                             } else {
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
