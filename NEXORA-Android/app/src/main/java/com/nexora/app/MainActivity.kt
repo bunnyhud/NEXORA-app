@@ -240,6 +240,32 @@ fun NexoraApp() {
     LaunchedEffect(phoneNumber, phoneVerified) {
         prefs.edit().putString("phone_number", phoneNumber).putBoolean("phone_verified", phoneVerified).apply()
     }
+    LaunchedEffect(lanRunning, phoneNumber) {
+        while (lanRunning && phoneNumber.isNotBlank()) {
+            val result = runCatching {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val url = URL("http://127.0.0.1:$lanPort/inbox?phone=" + java.net.URLEncoder.encode(phoneNumber, "UTF-8"))
+                    val conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 3000; conn.readTimeout = 3000
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    conn.disconnect()
+                    json
+                }
+            }.getOrNull()
+            val messages = result?.optJSONArray("messages") ?: JSONArray()
+            for (i in 0 until messages.length()) {
+                val item = messages.optJSONObject(i) ?: continue
+                val from = item.optString("from").ifBlank { "LAN контакт" }
+                val body = item.optString("text")
+                if (body.isNotBlank()) {
+                    val row = "$from|~|$body"
+                    if (row !in queuedMessages) queuedMessages = queuedMessages + row
+                }
+            }
+            kotlinx.coroutines.delay(2500)
+        }
+    }
+
     if (!phoneVerified) {
         PhoneLoginScreen(
             phone = phoneNumber,
@@ -453,7 +479,27 @@ fun NexoraApp() {
                                 IconButton(onClick = {
                                     val body = messageDraft.trim()
                                     val title = openedConversation?.title ?: "Чат"
-                                    if (body.isNotEmpty()) { queuedMessages = queuedMessages + "$title|~|$body"; conversations = conversations.map { if (it.title == title) it.copy(preview = body, time = "Сейчас") else it }; messageDraft = "" }
+                                    if (body.isNotEmpty()) {
+                                        queuedMessages = queuedMessages + "$title|~|$body"
+                                        conversations = conversations.map { if (it.title == title) it.copy(preview = body, time = "Сейчас") else it }
+                                        messageDraft = ""
+                                        val target = peerIp.trim()
+                                        if (target.isNotBlank()) thread {
+                                            val delivered = runCatching {
+                                                val url = URL("http://$target:$peerPort/message?to=" + java.net.URLEncoder.encode(title, "UTF-8") +
+                                                    "&from=" + java.net.URLEncoder.encode(phoneNumber, "UTF-8") +
+                                                    "&text=" + java.net.URLEncoder.encode(body, "UTF-8"))
+                                                val conn = url.openConnection() as HttpURLConnection
+                                                conn.connectTimeout = 5000; conn.readTimeout = 5000
+                                                val response = conn.inputStream.bufferedReader().use { it.readText() }
+                                                conn.disconnect()
+                                                JSONObject(response).optBoolean("accepted")
+                                            }.getOrDefault(false)
+                                            Handler(Looper.getMainLooper()).post {
+                                                lanStatus = if (delivered) "Сообщение принято LAN-устройством" else "Доставка не подтверждена — сообщение осталось локально"
+                                            }
+                                        } else lanStatus = "Для отправки укажи IP собеседника в настройках LAN."
+                                    }
                                 }, enabled = messageDraft.isNotBlank()) { Icon(Icons.Default.Send, "В очередь", tint = accent) }
                             }
                             Text("Это локальная история на данном устройстве. Сообщения пока не доставляются другим пользователям.", color = Muted, fontSize = 10.sp)
@@ -877,6 +923,7 @@ private object LocalNexoraServer {
     @Volatile private var server: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     private val peers = java.util.concurrent.ConcurrentHashMap<String, LanPeer>()
+    private val inbox = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentLinkedQueue<JSONObject>>()
 
     fun getPeers(): List<LanPeer> {
         val cutoff = System.currentTimeMillis() - 90_000L
@@ -919,6 +966,25 @@ private object LocalNexoraServer {
                                     peers[ip] = LanPeer(phone, ip, System.currentTimeMillis())
                                     body = JSONObject().put("registered", true).put("phone", phone).toString()
                                     status = "200 OK"
+                                }
+                                route == "/message" && request.startsWith("GET ") -> {
+                                    val to = params["to"].orEmpty().take(80)
+                                    val from = params["from"].orEmpty().take(40)
+                                    val message = params["text"].orEmpty().take(4000)
+                                    if (to.isBlank() || message.isBlank()) {
+                                        body = JSONObject().put("error", "invalid_message").toString(); status = "400 Bad Request"
+                                    } else {
+                                        inbox.computeIfAbsent(to) { java.util.concurrent.ConcurrentLinkedQueue() }
+                                            .add(JSONObject().put("from", from).put("text", message).put("receivedAt", System.currentTimeMillis()))
+                                        body = JSONObject().put("accepted", true).toString(); status = "200 OK"
+                                    }
+                                }
+                                route == "/inbox" && request.startsWith("GET ") -> {
+                                    val recipient = params["phone"].orEmpty()
+                                    val queue = inbox.computeIfAbsent(recipient) { java.util.concurrent.ConcurrentLinkedQueue() }
+                                    val messages = JSONArray()
+                                    while (true) { val item = queue.poll() ?: break; messages.put(item) }
+                                    body = JSONObject().put("messages", messages).toString(); status = "200 OK"
                                 }
                                 route == "/peers" && request.startsWith("GET ") -> {
                                     val cutoff = System.currentTimeMillis() - 90_000L
