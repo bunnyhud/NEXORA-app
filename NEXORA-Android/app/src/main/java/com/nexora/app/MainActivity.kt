@@ -7,6 +7,12 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.InetAddress
 import java.net.URL
+import java.net.HttpURLConnection
+import java.util.UUID
+import android.os.Handler
+import android.os.Looper
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.android.gms.tasks.Tasks
 import kotlin.concurrent.thread
 import android.Manifest
 import android.os.Build
@@ -39,6 +45,36 @@ import androidx.compose.ui.unit.*
 import org.json.JSONArray
 import org.json.JSONObject
 
+
+private fun postNexoraJson(baseUrl: String, route: String, payload: JSONObject): JSONObject {
+    val connection = (URL(baseUrl.trimEnd('/') + route).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 12_000
+        readTimeout = 12_000
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+    }
+    return try {
+        connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val responseCode = connection.responseCode
+        val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val json = runCatching { JSONObject(response) }.getOrElse { JSONObject() }
+        if (responseCode !in 200..299) {
+            throw IllegalStateException(when (json.optString("error")) {
+                "otp_rate_limited" -> "Слишком часто. Подожди минуту и попробуй снова."
+                "push_device_not_registered" -> "Push-токен устройства ещё не зарегистрирован."
+                "push_delivery_not_configured", "otp_service_not_configured" -> "Сервер push-входа ещё не настроен."
+                "code_invalid_or_expired" -> "Код неверный, уже использован или истёк. Запроси новый."
+                else -> "Ошибка сервера входа ($responseCode)."
+            })
+        }
+        json
+    } finally {
+        connection.disconnect()
+    }
+}
+
 private val Bg = Color(0xFF080B16)
 private val Panel = Color(0xFF141A2A)
 private val Muted = Color(0xFF929BB0)
@@ -57,7 +93,7 @@ class MainActivity : ComponentActivity() {
 private fun PhoneLoginScreen(
     phone: String, onPhoneChange: (String) -> Unit, step: String,
     code: String, onCodeChange: (String) -> Unit, localCode: String,
-    error: String, onRequestCode: () -> Unit, onVerify: () -> Unit
+    error: String, pushCode: Boolean, onRequestCode: () -> Unit, onVerify: () -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(Bg).padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -82,12 +118,17 @@ private fun PhoneLoginScreen(
                 Button(onClick = onRequestCode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Получить код") }
             } else {
                 Text("Подтверждение номера", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Локальный код для этого устройства:", color = Muted, fontSize = 13.sp)
-                Text(localCode, color = Color(0xFFD4B7FF), fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp)
-                Text("Демонстрационный код внутри приложения. SMS не отправляется.", color = Muted, fontSize = 11.sp)
+                if (pushCode) {
+                    Text("Одноразовый код отправлен push-уведомлением на это устройство.", color = Color(0xFF55E6B5), fontSize = 13.sp)
+                    Text("Код действует 30 минут и может быть использован только один раз.", color = Muted, fontSize = 11.sp)
+                } else {
+                    Text("Локальный демонстрационный код:", color = Muted, fontSize = 13.sp)
+                    Text(localCode, color = Color(0xFFD4B7FF), fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp)
+                    Text("Демо-режим: настоящий push-вход ещё не настроен.", color = Muted, fontSize = 11.sp)
+                }
                 OutlinedTextField(
                     value = code, onValueChange = onCodeChange, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("4-значный код", color = Color(0xFFB8C2D8)) }, singleLine = true,
+                    label = { Text("6-значный код", color = Color(0xFFB8C2D8)) }, singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                         cursorColor = Purple, focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF39445D),
@@ -95,7 +136,7 @@ private fun PhoneLoginScreen(
                         focusedContainerColor = Panel, unfocusedContainerColor = Panel
                     )
                 )
-                Button(onClick = onVerify, modifier = Modifier.fillMaxWidth(), enabled = code.length == 4, colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Подтвердить номер") }
+                Button(onClick = onVerify, modifier = Modifier.fillMaxWidth(), enabled = code.length == 6, colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Подтвердить номер") }
                 TextButton(onClick = onRequestCode) { Text("Создать новый код", color = Color(0xFFD4B7FF)) }
             }
             if (error.isNotBlank()) Text(error, color = Color(0xFFFF6B82), fontSize = 12.sp)
@@ -146,6 +187,8 @@ fun NexoraApp() {
     var localVerificationCode by rememberSaveable { mutableStateOf("") }
     var enteredVerificationCode by rememberSaveable { mutableStateOf("") }
     var authError by rememberSaveable { mutableStateOf("") }
+    var authChallengeId by rememberSaveable { mutableStateOf("") }
+    var pushCode by rememberSaveable { mutableStateOf(false) }
 
     val localIp = remember { getLocalIpv4(context) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -199,17 +242,62 @@ fun NexoraApp() {
             phone = phoneNumber,
             onPhoneChange = { phoneNumber = it.filter { ch -> ch.isDigit() || ch == '+' }.take(18); authError = "" },
             step = authStep, code = enteredVerificationCode,
-            onCodeChange = { enteredVerificationCode = it.filter(Char::isDigit).take(4); authError = "" },
-            localCode = localVerificationCode, error = authError,
+            onCodeChange = { enteredVerificationCode = it.filter(Char::isDigit).take(6); authError = "" },
+            localCode = localVerificationCode, error = authError, pushCode = pushCode,
             onRequestCode = {
-                if (phoneNumber.count { it.isDigit() } < 7) authError = "Введи корректный номер телефона"
-                else {
-                    localVerificationCode = "%04d".format(kotlin.random.Random.nextInt(10000))
-                    enteredVerificationCode = ""; authStep = "code"; authError = ""
+                if (phoneNumber.count { it.isDigit() } < 7) {
+                    authError = "Введи корректный номер телефона"
+                } else if (BuildConfig.NEXORA_CLOUD_URL.isNotBlank()) {
+                    authError = ""
+                    thread {
+                        try {
+                            val pushToken = Tasks.await(FirebaseMessaging.getInstance().token)
+                            val deviceId = prefs.getString("nexora_device_id", null)
+                                ?: ("android_" + UUID.randomUUID().toString().replace("-", "")).also {
+                                    prefs.edit().putString("nexora_device_id", it).apply()
+                                }
+                            postNexoraJson(BuildConfig.NEXORA_CLOUD_URL, "/v1/auth/push-token",
+                                JSONObject().put("phone", phoneNumber).put("deviceId", deviceId).put("pushToken", pushToken))
+                            val response = postNexoraJson(BuildConfig.NEXORA_CLOUD_URL, "/v1/auth/code/request",
+                                JSONObject().put("phone", phoneNumber).put("deviceId", deviceId))
+                            Handler(Looper.getMainLooper()).post {
+                                authChallengeId = response.optString("challengeId")
+                                pushCode = authChallengeId.isNotBlank()
+                                enteredVerificationCode = ""
+                                authStep = "code"
+                                authError = if (pushCode) "" else "Не удалось создать push-код."
+                            }
+                        } catch (error: Exception) {
+                            Handler(Looper.getMainLooper()).post {
+                                authError = error.message ?: "Не удалось отправить push-код."
+                            }
+                        }
+                    }
+                } else {
+                    localVerificationCode = "%06d".format(kotlin.random.Random.nextInt(1_000_000))
+                    pushCode = false
+                    enteredVerificationCode = ""; authStep = "code"
+                    authError = ""
                 }
             },
             onVerify = {
-                if (enteredVerificationCode == localVerificationCode && localVerificationCode.length == 4) {
+                if (pushCode) {
+                    thread {
+                        try {
+                            val result = postNexoraJson(BuildConfig.NEXORA_CLOUD_URL, "/v1/auth/code/verify",
+                                JSONObject().put("phone", phoneNumber).put("challengeId", authChallengeId).put("code", enteredVerificationCode))
+                            Handler(Looper.getMainLooper()).post {
+                                if (result.optBoolean("verified")) {
+                                    phoneVerified = true; authStep = "done"; authError = ""
+                                } else authError = "Не удалось подтвердить номер."
+                            }
+                        } catch (error: Exception) {
+                            Handler(Looper.getMainLooper()).post {
+                                authError = error.message ?: "Код не принят."
+                            }
+                        }
+                    }
+                } else if (enteredVerificationCode == localVerificationCode && localVerificationCode.length == 6) {
                     phoneVerified = true; authStep = "done"; authError = ""
                 } else authError = "Неверный код. Попробуй ещё раз."
             }
