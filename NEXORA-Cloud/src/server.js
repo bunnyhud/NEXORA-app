@@ -163,7 +163,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/v1/auth/push-token") {
       const body = await readJson(req);
-      if (!body || typeof body.phone !== "string" || !/^\\+[1-9]\\d{7,14}$/.test(body.phone) ||
+      if (!body || typeof body.phone !== "string" || !/^\+[1-9]\d{7,14}$/.test(body.phone) ||
           !validId(body.deviceId) || typeof body.pushToken !== "string" || body.pushToken.length < 20 || body.pushToken.length > 4096) {
         return json(res, 400, { error: "invalid_push_registration" });
       }
@@ -173,7 +173,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/v1/auth/code/request") {
       const body = await readJson(req);
-      if (!body || typeof body.phone !== "string" || !/^\\+[1-9]\\d{7,14}$/.test(body.phone) || !validId(body.deviceId)) {
+      if (!body || typeof body.phone !== "string" || !/^\+[1-9]\d{7,14}$/.test(body.phone) || !validId(body.deviceId)) {
         return json(res, 400, { error: "invalid_auth_request" });
       }
       const phoneHash = crypto.createHash("sha256").update(body.phone).digest("hex");
@@ -208,9 +208,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/v1/auth/code/verify") {
       const body = await readJson(req);
-      if (!body || typeof body.phone !== "string" || !/^\\+[1-9]\\d{7,14}$/.test(body.phone) ||
+      if (!body || typeof body.phone !== "string" || !/^\+[1-9]\d{7,14}$/.test(body.phone) ||
           typeof body.challengeId !== "string" || !/^[A-Za-z0-9_-]{20,80}$/.test(body.challengeId) ||
-          typeof body.code !== "string" || !/^\\d{6}$/.test(body.code)) {
+          typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) {
         return json(res, 400, { error: "invalid_code_request" });
       }
       const phoneHash = crypto.createHash("sha256").update(body.phone).digest("hex");
