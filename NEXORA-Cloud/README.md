@@ -67,5 +67,7 @@ Protected endpoints:
 - `PUT /v1/admin/config`
 - `PUT /v1/admin/beta-testers`
 - `DELETE /v1/admin/beta-testers/{userId}`
+- `PUT /v1/admin/entitlements/{userId}` JSON: `{"premiumUntil":<unix-milliseconds>}`
+- `DELETE /v1/admin/entitlements/{userId}`
 
-Public clients can read `GET /v1/public/config`. Feature flags are configuration switches; they do not mean every listed client feature is already implemented. Gift sending, premium entitlements, payment verification and profile badge display still require client integration and additional server-side business logic. Manual transfers must be checked by an administrator; never ask users for card PINs, passwords or SMS codes. Do not commit the admin token or payment contact into source control.
+Public clients can read `GET /v1/public/config`, `GET /v1/public/badges/{userId}` and `GET /v1/public/entitlements/{userId}`. Feature flags are configuration switches; they do not mean every listed client feature is already implemented. Gift sending, premium feature enforcement in clients and payment verification still require client integration and additional server-side business logic. Premium grants are manual: an administrator should verify a transfer before granting an entitlement. The server stores an expiry timestamp and exposes the current entitlement to clients. Manual transfers must be checked by an administrator; never ask users for card PINs, passwords or SMS codes. Do not commit the admin token or payment contact into source control.
