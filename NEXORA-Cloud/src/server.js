@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = process.env.NEXORA_DB_PATH || path.join(here, "..", "data", "nexora.sqlite");
@@ -43,6 +44,17 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_messages_inbox
     ON messages(recipient_device_id, delivered_at, created_at);
+  CREATE TABLE IF NOT EXISTS app_config (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS beta_testers (
+    user_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    verified INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  );
 `);
 
 const statements = {
@@ -107,6 +119,91 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/health") {
       statements.cleanup.run(Date.now());
       return json(res, 200, { service: "nexora-cloud-relay", status: "ok", version: "0.1.0", timestamp: Date.now() });
+    }
+    if (req.method === "GET" && url.pathname === "/admin") {
+      const html = await readFile(path.join(here, "..", "admin", "index.html"));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-length": html.length, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" });
+      return res.end(html);
+    }
+    const defaultFeatures = {
+      gifts: true, premium: true, premiumThemes: true, animatedAvatars: true,
+      profileBadges: true, betaBadge: true, verifiedBadge: true, customEmoji: true,
+      stickers: true, animatedStickers: true, reactions: true, messageEffects: true,
+      scheduledMessages: true, editMessages: true, pinMessages: true, folders: true,
+      chatThemes: true, largeFiles: true, voiceMessages: true, videoMessages: true,
+      channels: true, groups: true, polls: true, stories: false, usernames: true,
+      privacyControls: true, cloudBackup: false, multiDevice: false
+    };
+    const defaultGifts = [
+      { id: "star", title: "Звезда", emoji: "⭐", enabled: true },
+      { id: "heart", title: "Сердце", emoji: "💜", enabled: true },
+      { id: "rocket", title: "Ракета", emoji: "🚀", enabled: true },
+      { id: "crown", title: "Корона", emoji: "👑", enabled: true },
+      { id: "diamond", title: "Алмаз", emoji: "💎", enabled: true },
+      { id: "trophy", title: "Кубок", emoji: "🏆", enabled: true }
+    ];
+    const readConfig = () => {
+      const rows = db.prepare("SELECT key, value FROM app_config").all();
+      return Object.fromEntries(rows.map(row => [row.key, JSON.parse(row.value)]));
+    };
+    if (req.method === "GET" && url.pathname === "/v1/public/config") {
+      const config = readConfig();
+      return json(res, 200, {
+        features: { ...defaultFeatures, ...(config.features || {}) },
+        gifts: config.gifts || defaultGifts,
+        payment: { method: "Сбербанк · перевод вручную", phone: process.env.NEXORA_PAYMENT_PHONE || config.paymentPhone || "" }
+      });
+    }
+    if (url.pathname.startsWith("/v1/admin/")) {
+      const adminSecret = process.env.NEXORA_ADMIN_TOKEN || "";
+      const supplied = /^Bearer (.+)$/.exec(req.headers.authorization || "")?.[1] || "";
+      const expected = Buffer.from(adminSecret);
+      const actual = Buffer.from(supplied);
+      if (!adminSecret || expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+        return json(res, 401, { error: "admin_unauthorized" });
+      }
+      if (req.method === "GET" && url.pathname === "/v1/admin/config") {
+        const config = readConfig();
+        return json(res, 200, {
+          features: { ...defaultFeatures, ...(config.features || {}) },
+          gifts: config.gifts || defaultGifts,
+          paymentPhone: config.paymentPhone || process.env.NEXORA_PAYMENT_PHONE || "",
+          betaTesters: db.prepare("SELECT user_id AS userId, display_name AS displayName, verified FROM beta_testers ORDER BY display_name").all()
+        });
+      }
+      if (req.method === "PUT" && url.pathname === "/v1/admin/config") {
+        const body = await readJson(req);
+        if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "invalid_config" });
+        if (body.features !== undefined && (!body.features || typeof body.features !== "object" || Array.isArray(body.features) ||
+            Object.keys(body.features).some(key => !(key in defaultFeatures)) || Object.values(body.features).some(value => typeof value !== "boolean"))) {
+          return json(res, 400, { error: "invalid_features" });
+        }
+        if (body.paymentPhone !== undefined && (typeof body.paymentPhone !== "string" || body.paymentPhone.length > 40 || !/^[+0-9 ()-]*$/.test(body.paymentPhone))) return json(res, 400, { error: "invalid_payment_phone" });
+        if (body.gifts !== undefined && (!Array.isArray(body.gifts) || body.gifts.length > 30 ||
+            body.gifts.some(g => !g || typeof g.id !== "string" || !/^[a-z0-9_-]{1,32}$/.test(g.id) ||
+              typeof g.title !== "string" || !g.title.trim() || g.title.length > 40 || typeof g.emoji !== "string" || g.emoji.length > 8 || typeof g.enabled !== "boolean"))) {
+          return json(res, 400, { error: "invalid_gifts" });
+        }
+        const now = Date.now();
+        const save = db.prepare("INSERT INTO app_config(key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at");
+        for (const key of ["features", "paymentPhone", "gifts"]) if (body[key] !== undefined) save.run(key, JSON.stringify(body[key]), now);
+        return json(res, 200, { saved: true });
+      }
+      if (req.method === "PUT" && url.pathname === "/v1/admin/beta-testers") {
+        const body = await readJson(req);
+        if (!body || typeof body.userId !== "string" || !/^[A-Za-z0-9_.@-]{3,80}$/.test(body.userId) ||
+            typeof body.displayName !== "string" || !body.displayName.trim() || body.displayName.length > 60 ||
+            typeof body.verified !== "boolean") return json(res, 400, { error: "invalid_beta_tester" });
+        db.prepare("INSERT INTO beta_testers(user_id, display_name, verified, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name, verified=excluded.verified, updated_at=excluded.updated_at")
+          .run(body.userId, body.displayName.trim(), body.verified ? 1 : 0, Date.now());
+        return json(res, 200, { saved: true });
+      }
+      if (req.method === "DELETE" && url.pathname.startsWith("/v1/admin/beta-testers/")) {
+        const userId = decodeURIComponent(url.pathname.substring("/v1/admin/beta-testers/".length));
+        const result = db.prepare("DELETE FROM beta_testers WHERE user_id = ?").run(userId);
+        return json(res, result.changes ? 200 : 404, result.changes ? { deleted: true } : { error: "not_found" });
+      }
+      return json(res, 404, { error: "not_found" });
     }
     if (req.method === "POST" && url.pathname === "/v1/devices/register") {
       const body = await readJson(req);
