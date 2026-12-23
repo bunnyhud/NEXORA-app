@@ -76,7 +76,7 @@ class LocalServer : AutoCloseable {
                 val isHealth = requestLine.startsWith("GET /health ")
                 val uptime = startInstant?.let { java.time.Duration.between(it, Instant.now()).seconds } ?: 0
                 val body = if (isHealth) {
-                    """{"app":"NEXORA","status":"online","version":"0.1.0","uptimeSeconds":$uptime,"clients":${clients.get() - 1}}"""
+                    """{"app":"NEXORA","status":"online","version":"0.5.1","uptimeSeconds":$uptime,"clients":${clients.get() - 1}}"""
                 } else {
                     """{"error":"not_found"}"""
                 }
