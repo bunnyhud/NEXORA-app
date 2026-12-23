@@ -109,6 +109,7 @@ fun NexoraApp() {
     var newTitle by remember { mutableStateOf("") }
     var newContact by remember { mutableStateOf("") }
     var contactError by remember { mutableStateOf("") }
+    var clearChatDialog by remember { mutableStateOf(false) }
     var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
     var messageDraft by rememberSaveable { mutableStateOf("") }
     var queuedMessages by remember { mutableStateOf(emptyList<String>()) }
@@ -314,8 +315,15 @@ fun NexoraApp() {
                     }
                     "Диалог" -> {
                         Column(Modifier.weight(1f).fillMaxWidth()) {
-                            Text(openedConversation?.title ?: "Чат", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text(if (openedConversation?.kind == ChatKind.CHANNEL) "Канал NEXORA" else if (openedConversation?.kind == ChatKind.GROUP) "Групповой чат" else "Личный чат", color = Muted, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(openedConversation?.title ?: "Чат", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(if (openedConversation?.kind == ChatKind.CHANNEL) "Канал NEXORA" else if (openedConversation?.kind == ChatKind.GROUP) "Групповой чат" else "Личный чат", color = Muted, fontSize = 12.sp)
+                                }
+                                IconButton(onClick = { clearChatDialog = true }, enabled = queuedMessages.any { it.startsWith((openedConversation?.title ?: "") + "|~|") }) {
+                                    Icon(Icons.Default.DeleteOutline, "Очистить локальную переписку", tint = if (queuedMessages.any { it.startsWith((openedConversation?.title ?: "") + "|~|") }) accent else Muted)
+                                }
+                            }
                             Spacer(Modifier.height(18.dp))
                             if (queuedMessages.none { it.startsWith((openedConversation?.title ?: "") + "|~|") }) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("Напиши первое сообщение", color = Muted) }
@@ -325,7 +333,7 @@ fun NexoraApp() {
                                         val body = item.substringAfter("|~|")
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                                             Box(Modifier.background(accent.copy(alpha = .22f), RoundedCornerShape(16.dp)).padding(12.dp)) { Text(body, color = Color.White) }
-                                            Text("В очереди · ожидает сервера", color = Muted, fontSize = 10.sp)
+                                            Text("Сохранено на устройстве · не отправлено", color = Muted, fontSize = 10.sp)
                                         }
                                     }
                                 }
@@ -339,7 +347,7 @@ fun NexoraApp() {
                                     if (body.isNotEmpty()) { queuedMessages = queuedMessages + "$title|~|$body"; conversations = conversations.map { if (it.title == title) it.copy(preview = body, time = "Сейчас") else it }; messageDraft = "" }
                                 }, enabled = messageDraft.isNotBlank()) { Icon(Icons.Default.Send, "В очередь", tint = accent) }
                             }
-                            Text("Сообщения сохраняются на этом телефоне и ждут подключения сервера. Автоматическая доставка появится после реализации серверного протокола.", color = Muted, fontSize = 10.sp)
+                            Text("Это локальная история на данном устройстве. Сообщения пока не доставляются другим пользователям.", color = Muted, fontSize = 10.sp)
                         }
                     }
                     "Контакты" -> {
@@ -404,7 +412,7 @@ fun NexoraApp() {
                             ProfileAction(Icons.Default.Palette, "Внешний вид", "Акцентный цвет интерфейса") { page = "Настройки" }
                             ProfileAction(Icons.Default.Security, "Конфиденциальность", "Настройки видимости профиля") { page = "Настройки" }
                             ProfileAction(Icons.Default.Wifi, "Оффлайн-сеть", "IP: $localIp · порт: $lanPort") { page = "Настройки" }
-                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.0") { }
+                            ProfileAction(Icons.Default.Info, "О приложении", "NEXORA · версия 0.4.2") { }
                             Spacer(Modifier.height(14.dp))
                             Text("Номер подтверждён локальным кодом на этом устройстве. Для SMS-подтверждения и общения через интернет нужен общий сервер NEXORA.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
                             Spacer(Modifier.height(20.dp))
@@ -413,6 +421,25 @@ fun NexoraApp() {
                 }
             }
         }
+    }
+
+    if (clearChatDialog) {
+        val chatTitle = openedConversation?.title.orEmpty()
+        AlertDialog(
+            onDismissRequest = { clearChatDialog = false },
+            title = { Text("Очистить переписку?") },
+            text = { Text("Все локально сохранённые сообщения этого диалога будут удалены с этого устройства. Это действие нельзя отменить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val prefix = "$chatTitle|~|"
+                    queuedMessages = queuedMessages.filterNot { it.startsWith(prefix) }
+                    conversations = conversations.map { if (it.title == chatTitle) it.copy(preview = "Переписка очищена", time = "Сейчас") else it }
+                    clearChatDialog = false
+                }) { Text("Очистить", color = Color(0xFFFF6B82)) }
+            },
+            dismissButton = { TextButton(onClick = { clearChatDialog = false }) { Text("Отмена", color = accent) } },
+            containerColor = Panel, titleContentColor = Color.White, textContentColor = Muted
+        )
     }
 
     if (createDialog) {
@@ -566,7 +593,7 @@ private fun SettingsPage(
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NEXORA", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Версия 0.4.0 · Android", color = Muted, fontSize = 11.sp)
+                Text("Версия 0.4.2 · Android", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
